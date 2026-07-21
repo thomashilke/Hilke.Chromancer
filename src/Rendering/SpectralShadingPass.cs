@@ -89,7 +89,7 @@ public sealed class SpectralShadingPass : IRenderPass
         var model = Matrix4x4.CreateRotationY((float)_elapsedSeconds * 0.4f);
         var view = Matrix4x4.CreateLookAt(new Vector3(0f, 0f, 3f), Vector3.Zero, Vector3.UnitY);
         var aspect = _target.Height > 0 ? (float)_target.Width / _target.Height : 1f;
-        var projection = CreatePerspectiveGL(FieldOfViewYRadians, aspect, 0.1f, 100f);
+        var projection = CameraMath.CreatePerspectiveGL(FieldOfViewYRadians, aspect, 0.1f, 100f);
 
         var program = _programProvider();
         program.Use();
@@ -115,37 +115,6 @@ public sealed class SpectralShadingPass : IRenderPass
         }
 
         context.SetOutput(OutputKey, _target.Color);
-    }
-
-    /// <summary>A standard right-handed OpenGL perspective projection (NDC z in [-1, 1]),
-    /// built directly rather than via <see cref="Matrix4x4.CreatePerspectiveFieldOfView"/>
-    /// because that helper targets the DirectX/Vulkan [0, 1] depth convention, not GL's.</summary>
-    private static Matrix4x4 CreatePerspectiveGL(
-        float fovYRadians,
-        float aspect,
-        float near,
-        float far
-    )
-    {
-        var f = 1f / MathF.Tan(fovYRadians / 2f);
-        return new Matrix4x4(
-            f / aspect,
-            0f,
-            0f,
-            0f,
-            0f,
-            f,
-            0f,
-            0f,
-            0f,
-            0f,
-            (far + near) / (near - far),
-            -1f,
-            0f,
-            0f,
-            (2f * far * near) / (near - far),
-            0f
-        );
     }
 
     private static float[] ToFloatArray(SpectralDistribution distribution)
