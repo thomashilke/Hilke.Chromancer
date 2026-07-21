@@ -6,12 +6,14 @@ namespace Rendering;
 
 /// <summary>
 /// GL-free reference implementation of the resolve step <see cref="SpectralResolvePass"/>'s
-/// fragment shader performs per pixel: exposure, then CIE XYZ (D65-referenced) to linear
-/// sRGB via the standard IEC 61966-2-1 primaries matrix, then the sRGB opto-electronic
-/// transfer function (OETF). Per the feature plan, this is deliberately the *only* place
-/// radiometric quantities become display colors. Kept independent of any GL type so the
-/// matrix/OETF constants can be validated against the standard's defining property — the
-/// CIE XYZ D65 white point maps to sRGB (1, 1, 1) — without a graphics context.
+/// fragment shader performs per pixel: exposure, then luminance-preserving tone mapping
+/// (<see cref="ToneMapping"/>), then CIE XYZ (D65-referenced) to linear sRGB via the
+/// standard IEC 61966-2-1 primaries matrix, then the sRGB opto-electronic transfer function
+/// (OETF). Per the feature plan, this is deliberately the *only* place radiometric
+/// quantities become display colors. Kept independent of any GL type so the matrix/OETF/
+/// tone-map constants can be validated against known references — the CIE XYZ D65 white
+/// point maps to sRGB (1, 1, 1); each tone mapper reproduces its published reference curve
+/// — without a graphics context.
 /// </summary>
 public static class SpectralResolve
 {
@@ -35,8 +37,31 @@ public static class SpectralResolve
     public static Vector3 OetfSrgb(Vector3 linear) =>
         new(OetfSrgbChannel(linear.X), OetfSrgbChannel(linear.Y), OetfSrgbChannel(linear.Z));
 
-    /// <summary>Full resolve chain: exposure → linear sRGB → OETF — the single place CIE
-    /// XYZ radiometric values become an [0, 1] display color.</summary>
-    public static Vector3 Resolve(CieXyz xyz, double exposure) =>
-        OetfSrgb(LinearSrgbFromXyz(xyz * exposure));
+    /// <summary>Applies exposure then a luminance-preserving tone map: the mapped/actual
+    /// luminance ratio scales all three XYZ components uniformly (the original Reinhard
+    /// photographic-tone-reproduction technique of tone-mapping luminance and rescaling
+    /// color to match), so chromaticity survives HDR compression unchanged. Zero/negative
+    /// luminance maps to <see cref="CieXyz.Zero"/>.</summary>
+    public static CieXyz ApplyExposureAndToneMap(
+        CieXyz xyz,
+        double exposure,
+        ToneMapOperator toneMapper
+    )
+    {
+        var exposed = xyz * exposure;
+        var luminance = exposed.Luminance;
+        if (luminance <= 0.0)
+            return CieXyz.Zero;
+
+        var mapped = ToneMapping.Apply(luminance, toneMapper);
+        return exposed * (mapped / luminance);
+    }
+
+    /// <summary>Full resolve chain: exposure → tone-map → linear sRGB → OETF — the single
+    /// place CIE XYZ radiometric values become an [0, 1] display color.</summary>
+    public static Vector3 Resolve(
+        CieXyz xyz,
+        double exposure,
+        ToneMapOperator toneMapper = ToneMapOperator.Reinhard
+    ) => OetfSrgb(LinearSrgbFromXyz(ApplyExposureAndToneMap(xyz, exposure, toneMapper)));
 }

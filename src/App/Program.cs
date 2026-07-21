@@ -114,8 +114,20 @@ public class Program
                 new Vector3(0.4f, 0.6f, 1f)
             )
         );
+        var camera = new ThinLensCamera(
+            focalLengthMm: 50.0,
+            fNumber: 2.8,
+            dispersion: SellmeierGlass.NBk7,
+            sensorSensitivity: 1.0
+        );
         _renderHost.Pipeline.AddPass(
-            new SpectralResolvePass(gl, () => _spectralResolveHandle!.Value, exposure: exposure)
+            new SpectralResolvePass(
+                gl,
+                () => _spectralResolveHandle!.Value,
+                camera,
+                exposure: exposure,
+                toneMapper: ToneMapOperator.Aces
+            )
         );
         _input = new XInput2InputContext(_renderHost!.Window);
 

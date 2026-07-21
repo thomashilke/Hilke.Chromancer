@@ -309,7 +309,7 @@ src/
       loop producing CIE XYZ; resolve pass (exposure → linear sRGB → OETF).
       Validate on a single Lambertian sphere under a known illuminant:
       output chromaticity should match the expected value analytically.
-- [ ] **Thin-lens camera & sensor model.** Extend the resolve pass with an
+- [x] **Thin-lens camera & sensor model.** Extend the resolve pass with an
       idealized thin lens (focal length + aperture/f-number; scene at
       infinity so the sensor sits exactly at the focal plane) whose glass is
       modeled with the Sellmeier dispersion equation — falling back to its

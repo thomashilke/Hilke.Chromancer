@@ -68,13 +68,30 @@ public class SpectralResolveTests
     }
 
     [Fact]
-    public void Resolve_D65WhiteAtUnitExposure_MapsToDisplayWhite()
+    public void Resolve_D65WhiteAtUnitExposure_MatchesReinhardClosedForm()
     {
-        var srgb = SpectralResolve.Resolve(D65White, exposure: 1.0);
+        // With tone mapping in the chain, unit exposure no longer maps directly to display
+        // white -- that's the whole point of a tone mapper: it decides how much
+        // scene-referred luminance any given input represents. D65 white has luminance
+        // Y=1, so Reinhard's L/(1+L) scales it to 0.5 before the sRGB matrix/OETF, cross-
+        // checked against OetfSrgbChannel's own "0.5 linear -> ~0.7354" reference point.
+        var srgb = SpectralResolve.Resolve(D65White, exposure: 1.0, ToneMapOperator.Reinhard);
 
-        Assert.Equal(1.0, srgb.X, 2);
-        Assert.Equal(1.0, srgb.Y, 2);
-        Assert.Equal(1.0, srgb.Z, 2);
+        Assert.Equal(0.7354, srgb.X, 3);
+        Assert.Equal(0.7354, srgb.Y, 3);
+        Assert.Equal(0.7354, srgb.Z, 3);
+    }
+
+    [Fact]
+    public void Resolve_D65WhiteAtHighExposure_SaturatesTowardDisplayWhite()
+    {
+        // Pushing exposure high enough still saturates toward display white, matching the
+        // ACES filmic curve's highlight rolloff (see ToneMappingTests.Aces_SaturatesToExactlyOneForLargeInputs).
+        var srgb = SpectralResolve.Resolve(D65White, exposure: 1000.0, ToneMapOperator.Aces);
+
+        Assert.Equal(1.0, srgb.X, 3);
+        Assert.Equal(1.0, srgb.Y, 3);
+        Assert.Equal(1.0, srgb.Z, 3);
     }
 
     [Fact]
@@ -86,5 +103,84 @@ public class SpectralResolveTests
         var half = SpectralResolve.Resolve(D65White, exposure: 0.25);
 
         Assert.True(half.Y < full.Y);
+    }
+
+    [Fact]
+    public void ApplyExposureAndToneMap_ZeroXyz_IsZero()
+    {
+        var result = SpectralResolve.ApplyExposureAndToneMap(
+            CieXyz.Zero,
+            exposure: 1.0,
+            ToneMapOperator.Reinhard
+        );
+
+        Assert.Equal(CieXyz.Zero, result);
+    }
+
+    [Fact]
+    public void ApplyExposureAndToneMap_PreservesChromaticity()
+    {
+        // Luminance-preserving tone mapping scales all three XYZ components by the same
+        // ratio, so chromaticity (the color, independent of brightness) must survive HDR
+        // compression unchanged even though luminance itself is heavily compressed.
+        var hot = new CieXyz(4.0, 5.0, 2.0);
+
+        var toneMapped = SpectralResolve.ApplyExposureAndToneMap(
+            hot,
+            exposure: 1.0,
+            ToneMapOperator.Reinhard
+        );
+
+        var (expectedX, expectedY) = hot.Chromaticity;
+        var (actualX, actualY) = toneMapped.Chromaticity;
+
+        Assert.Equal(expectedX, actualX, 6);
+        Assert.Equal(expectedY, actualY, 6);
+        // And luminance must actually have been compressed towards the Reinhard curve.
+        Assert.Equal(hot.Y / (1.0 + hot.Y), toneMapped.Y, 9);
+    }
+
+    [Fact]
+    public void ApplyExposureAndToneMap_AcesSaturatesBrighterInputTowardsWhite()
+    {
+        var dim = SpectralResolve.ApplyExposureAndToneMap(
+            new CieXyz(0.2, 0.2, 0.2),
+            exposure: 1.0,
+            ToneMapOperator.Aces
+        );
+        var bright = SpectralResolve.ApplyExposureAndToneMap(
+            new CieXyz(100.0, 100.0, 100.0),
+            exposure: 1.0,
+            ToneMapOperator.Aces
+        );
+
+        Assert.True(bright.Y > dim.Y);
+        Assert.Equal(1.0, bright.Y, 6);
+    }
+
+    [Fact]
+    public void Resolve_UsesSelectedToneMapper_ReinhardVsAcesDiffer()
+    {
+        var xyz = new CieXyz(3.0, 3.0, 3.0);
+
+        var reinhard = SpectralResolve.Resolve(xyz, exposure: 1.0, ToneMapOperator.Reinhard);
+        var aces = SpectralResolve.Resolve(xyz, exposure: 1.0, ToneMapOperator.Aces);
+
+        Assert.NotEqual(reinhard, aces);
+    }
+
+    [Fact]
+    public void Resolve_DefaultToneMapper_MatchesExplicitReinhard()
+    {
+        var xyz = new CieXyz(0.6, 0.6, 0.6);
+
+        var implicitDefault = SpectralResolve.Resolve(xyz, exposure: 1.0);
+        var explicitReinhard = SpectralResolve.Resolve(
+            xyz,
+            exposure: 1.0,
+            ToneMapOperator.Reinhard
+        );
+
+        Assert.Equal(implicitDefault, explicitReinhard);
     }
 }

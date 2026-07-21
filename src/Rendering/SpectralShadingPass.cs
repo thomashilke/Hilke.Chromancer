@@ -21,6 +21,12 @@ public sealed class SpectralShadingPass : IRenderPass
 {
     public const string OutputKey = "SpectralXyz";
 
+    /// <summary>Vertical field of view of the fixed validation-scene camera, shared with
+    /// <see cref="SpectralResolvePass"/> so its per-pixel field-angle (vignetting/lens
+    /// dispersion) math stays consistent with the projection actually used to rasterize
+    /// the scene.</summary>
+    public const float FieldOfViewYRadians = MathF.PI / 4f;
+
     private readonly GL _gl;
     private readonly Func<GLShaderProgram> _programProvider;
     private readonly GLMesh _mesh;
@@ -83,7 +89,7 @@ public sealed class SpectralShadingPass : IRenderPass
         var model = Matrix4x4.CreateRotationY((float)_elapsedSeconds * 0.4f);
         var view = Matrix4x4.CreateLookAt(new Vector3(0f, 0f, 3f), Vector3.Zero, Vector3.UnitY);
         var aspect = _target.Height > 0 ? (float)_target.Width / _target.Height : 1f;
-        var projection = CreatePerspectiveGL(MathF.PI / 4f, aspect, 0.1f, 100f);
+        var projection = CreatePerspectiveGL(FieldOfViewYRadians, aspect, 0.1f, 100f);
 
         var program = _programProvider();
         program.Use();

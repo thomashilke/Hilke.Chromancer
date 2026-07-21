@@ -14,11 +14,15 @@ void main() {
 out vec4 FragColor;
 
 uniform sampler2D uSpectralXyz;
-uniform float uExposure;
+uniform float uExposure; // already includes ThinLensCamera.SensorSensitivity
+uniform int uToneMapOperator; // matches Rendering.ToneMapOperator: 0 = Reinhard, 1 = Aces
+uniform vec3 uChannelMagnification; // ThinLensCamera.RadialMagnification at R/G/B wavelengths
+uniform float uHalfFovYRadians;
+uniform float uAspect;
 
-// Must mirror Rendering.SpectralResolve exactly (kept GL-free there for unit testing without
-// a graphics context) -- see that class for the physical rationale (sRGB primaries, D65
-// white point, IEC 61966-2-1 OETF). This is the *only* place values become "colors".
+// Must mirror Rendering.SpectralResolve/ThinLensCamera/ToneMapping exactly (kept GL-free
+// there for unit testing without a graphics context) -- see those types for the physical
+// rationale. This is the *only* place values become "colors".
 vec3 xyzToLinearSrgb(vec3 xyz) {
     return vec3(
          3.2406 * xyz.x - 1.5372 * xyz.y - 0.4986 * xyz.z,
@@ -32,14 +36,75 @@ float oetfSrgbChannel(float linear) {
     return c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
 }
 
-void main() {
-    ivec2 texel = ivec2(gl_FragCoord.xy);
-    vec3 xyz = texelFetch(uSpectralXyz, texel, 0).rgb * uExposure;
-    vec3 linearSrgb = xyzToLinearSrgb(xyz);
-    vec3 srgb = vec3(
-        oetfSrgbChannel(linearSrgb.x),
-        oetfSrgbChannel(linearSrgb.y),
-        oetfSrgbChannel(linearSrgb.z)
+// Rendering.ToneMapping.Reinhard: the classic global operator, L_d = L / (1 + L).
+float toneMapReinhard(float luminance) {
+    return luminance <= 0.0 ? 0.0 : luminance / (1.0 + luminance);
+}
+
+// Rendering.ToneMapping.Aces: Narkowicz's ACES filmic fit.
+float toneMapAces(float luminance) {
+    if (luminance <= 0.0) return 0.0;
+    const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
+    float mapped = (luminance * (a * luminance + b)) / (luminance * (c * luminance + d) + e);
+    return clamp(mapped, 0.0, 1.0);
+}
+
+float applyToneMap(float luminance, int op) {
+    return op == 1 ? toneMapAces(luminance) : toneMapReinhard(luminance);
+}
+
+// Rendering.SpectralResolve.ApplyExposureAndToneMap + LinearSrgbFromXyz + OetfSrgb, fused
+// for a single (already exposure/wavelength-scaled) XYZ sample: luminance-preserving tone
+// map, then XYZ -> linear sRGB -> OETF.
+vec3 resolveXyz(vec3 xyz, int op) {
+    float luminance = xyz.y;
+    if (luminance <= 0.0) return vec3(0.0);
+
+    float mapped = applyToneMap(luminance, op);
+    vec3 toneMapped = xyz * (mapped / luminance);
+    vec3 linearSrgb = xyzToLinearSrgb(toneMapped);
+    return vec3(
+        oetfSrgbChannel(linearSrgb.r),
+        oetfSrgbChannel(linearSrgb.g),
+        oetfSrgbChannel(linearSrgb.b)
     );
+}
+
+// Field angle (radians, from the optical axis) of the ray through NDC point `ndc`, for the
+// same vertical-FOV perspective projection SpectralShadingPass rasterized the scene with —
+// tan(angle) grows linearly with NDC distance from center, scaled by the per-axis half-FOV
+// tangent (ThinLensCamera.NaturalVignetting's cos^4 law is evaluated against this angle).
+float fieldAngle(vec2 ndc) {
+    float tanHalfFovY = tan(uHalfFovYRadians);
+    vec2 tanAngle = ndc * vec2(uAspect * tanHalfFovY, tanHalfFovY);
+    return atan(length(tanAngle));
+}
+
+void main() {
+    ivec2 texSize = textureSize(uSpectralXyz, 0);
+    vec2 uv = (gl_FragCoord.xy) / vec2(texSize);
+    vec2 center = vec2(0.5);
+    vec2 fromCenter = uv - center;
+
+    // Thin-lens per-band dispersion, approximated as a 3-tap red/green/blue radial warp
+    // (see the SpectralResolvePass doc comment): each channel samples the accumulated XYZ
+    // texture as if that wavelength's effective focal length had been used, so off-axis
+    // points land at a slightly different pixel per channel while the design-wavelength
+    // channel (magnification ~1) stays put.
+    vec3 xyzR = texture(uSpectralXyz, center + fromCenter * uChannelMagnification.r).rgb;
+    vec3 xyzG = texture(uSpectralXyz, center + fromCenter * uChannelMagnification.g).rgb;
+    vec3 xyzB = texture(uSpectralXyz, center + fromCenter * uChannelMagnification.b).rgb;
+
+    vec3 srgbR = resolveXyz(xyzR * uExposure, uToneMapOperator);
+    vec3 srgbG = resolveXyz(xyzG * uExposure, uToneMapOperator);
+    vec3 srgbB = resolveXyz(xyzB * uExposure, uToneMapOperator);
+    vec3 srgb = vec3(srgbR.r, srgbG.g, srgbB.b);
+
+    // Natural (cos^4) radial vignetting from the un-warped field angle at this pixel.
+    vec2 ndc = uv * 2.0 - 1.0;
+    float cosAngle = cos(fieldAngle(ndc));
+    float vignette = (cosAngle * cosAngle) * (cosAngle * cosAngle);
+    srgb *= vignette;
+
     FragColor = vec4(srgb, 1.0);
 }

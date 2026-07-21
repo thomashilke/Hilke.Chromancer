@@ -4,15 +4,28 @@ using Silk.NET.OpenGL;
 namespace Rendering;
 
 /// <summary>
-/// Second and final stage of the spectral shading pipeline skeleton: reads the CIE XYZ
-/// texture <see cref="SpectralShadingPass"/> published under
-/// <see cref="SpectralShadingPass.OutputKey"/>, draws a fullscreen-covering triangle
-/// (generated from <c>gl_VertexID</c> alone, no vertex buffer needed — same trick as the
-/// original hot-reload proof-of-concept pass), and resolves each pixel to a display color:
-/// exposure → CIE XYZ→linear-sRGB → sRGB OETF. See <see cref="SpectralResolve"/> for the
-/// GL-free reference of the identical per-pixel math. Per the feature plan, this is the
+/// Second and final stage of the spectral shading pipeline: reads the CIE XYZ texture
+/// <see cref="SpectralShadingPass"/> published under <see cref="SpectralShadingPass.OutputKey"/>,
+/// draws a fullscreen-covering triangle (generated from <c>gl_VertexID</c> alone, no vertex
+/// buffer needed — same trick as the original hot-reload proof-of-concept pass), and
+/// resolves each pixel to a display color through the full camera/sensor chain: thin-lens
+/// per-band chromatic dispersion + natural vignetting, sensor-sensitivity-scaled exposure,
+/// a pluggable tone-map operator, CIE XYZ→linear-sRGB, then the sRGB OETF. See
+/// <see cref="SpectralResolve"/>/<see cref="ThinLensCamera"/>/<see cref="ToneMapping"/> for
+/// the GL-free reference of the identical per-pixel math. Per the feature plan, this is the
 /// only pass that writes the default (window) framebuffer and the only place values become
 /// "colors".
+///
+/// True per-band dispersion would need the shading pass to keep every band separate instead
+/// of collapsing them into one accumulated CIE XYZ texture (a bigger architectural change
+/// the feature plan explicitly defers — "no per-band framebuffers/blending in the first
+/// cut"). This pass instead approximates it the way real-time chromatic-aberration effects
+/// usually do: it samples the already-integrated XYZ texture three times, once per
+/// representative red/green/blue wavelength (<see cref="SensorPrimaryWavelengths"/>), each
+/// at a UV radially warped by <see cref="ThinLensCamera.RadialMagnification"/> for that
+/// wavelength, and keeps only the matching output channel from each sample — reproducing
+/// the same "different sensor pixel per wavelength" chromatic fringing with three taps
+/// instead of the full N-band loop.
 /// </summary>
 public sealed class SpectralResolvePass : IRenderPass
 {
@@ -21,19 +34,28 @@ public sealed class SpectralResolvePass : IRenderPass
     private readonly GLVertexArray _vao;
     private readonly string _inputKey;
     private readonly float _exposure;
+    private readonly ThinLensCamera _camera;
+    private readonly ToneMapOperator _toneMapper;
+    private readonly float _fieldOfViewYRadians;
 
     public SpectralResolvePass(
         GL gl,
         Func<GLShaderProgram> programProvider,
+        ThinLensCamera camera,
         string inputKey = SpectralShadingPass.OutputKey,
-        float exposure = 1f
+        float exposure = 1f,
+        ToneMapOperator toneMapper = ToneMapOperator.Reinhard,
+        float fieldOfViewYRadians = SpectralShadingPass.FieldOfViewYRadians
     )
     {
         _gl = gl ?? throw new ArgumentNullException(nameof(gl));
         _programProvider =
             programProvider ?? throw new ArgumentNullException(nameof(programProvider));
         _inputKey = inputKey ?? throw new ArgumentNullException(nameof(inputKey));
+        _camera = camera;
         _exposure = exposure;
+        _toneMapper = toneMapper;
+        _fieldOfViewYRadians = fieldOfViewYRadians;
         _vao = new GLVertexArray(gl);
     }
 
@@ -47,11 +69,24 @@ public sealed class SpectralResolvePass : IRenderPass
         _gl.Viewport(0, 0, (uint)context.FramebufferWidth, (uint)context.FramebufferHeight);
         _gl.Disable(EnableCap.DepthTest);
 
+        var (magR, magG, magB) = _camera.ChannelMagnification();
+        var aspect =
+            context.FramebufferHeight > 0
+                ? (float)context.FramebufferWidth / context.FramebufferHeight
+                : 1f;
+
         var program = _programProvider();
         program.Use();
         xyzTexture.Bind(TextureUnit.Texture0);
         program.SetUniform("uSpectralXyz", 0);
-        program.SetUniform("uExposure", _exposure);
+        program.SetUniform("uExposure", (float)_camera.EffectiveExposure(_exposure));
+        program.SetUniform("uToneMapOperator", (int)_toneMapper);
+        program.SetUniform(
+            "uChannelMagnification",
+            new System.Numerics.Vector3((float)magR, (float)magG, (float)magB)
+        );
+        program.SetUniform("uHalfFovYRadians", _fieldOfViewYRadians * 0.5f);
+        program.SetUniform("uAspect", aspect);
 
         _vao.Bind();
         _gl.DrawArrays(PrimitiveType.Triangles, 0, 3);
