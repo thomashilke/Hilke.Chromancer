@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Rendering;
 using Xunit;
@@ -79,5 +80,32 @@ public class RenderPipelineTests
         using var pipeline = new RenderPipeline(new[] { a, b });
 
         Assert.Equal(new IRenderPass[] { a, b }, pipeline.Passes);
+    }
+
+    [Fact]
+    public void AddPass_AppendsToEndAndParticipatesInExecuteAndDispose()
+    {
+        var order = new List<string>();
+        var a = new RecordingPass("a", _ => order.Add("a"));
+        var b = new RecordingPass("b", _ => order.Add("b"));
+        var pipeline = new RenderPipeline(new[] { a });
+
+        pipeline.AddPass(b);
+        pipeline.Execute(Context());
+
+        Assert.Equal(new IRenderPass[] { a, b }, pipeline.Passes);
+        Assert.Equal(new[] { "a", "b" }, order);
+
+        pipeline.Dispose();
+        Assert.Equal(1, a.DisposeCount);
+        Assert.Equal(1, b.DisposeCount);
+    }
+
+    [Fact]
+    public void AddPass_NullPass_Throws()
+    {
+        using var pipeline = new RenderPipeline(Array.Empty<IRenderPass>());
+
+        Assert.Throws<ArgumentNullException>(() => pipeline.AddPass(null!));
     }
 }

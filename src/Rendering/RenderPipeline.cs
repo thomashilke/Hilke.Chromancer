@@ -20,6 +20,13 @@ public sealed class RenderPipeline : IDisposable
 
     public IReadOnlyList<IRenderPass> Passes => _passes;
 
+    /// <summary>Appends a pass to the end of the pipeline. Intended for passes that need
+    /// resources (e.g. GL objects) only available after <see cref="RenderHost.Loaded"/> has
+    /// fired — call it from a <see cref="RenderHost.Loaded"/> handler, before the first
+    /// <see cref="Execute"/>; pass order is fixed once frames start executing.</summary>
+    public void AddPass(IRenderPass pass) =>
+        _passes.Add(pass ?? throw new ArgumentNullException(nameof(pass)));
+
     /// <summary>Runs every pass, in order, against <paramref name="context"/>.</summary>
     public void Execute(in RenderPassContext context)
     {

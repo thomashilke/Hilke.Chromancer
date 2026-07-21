@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\XInput2Input\XInput2Input.csproj" />
     <ProjectReference Include="..\Rendering\Rendering.csproj" />
+    <ProjectReference Include="..\Assets\Assets.csproj" />
   </ItemGroup>
 
 </Project>
