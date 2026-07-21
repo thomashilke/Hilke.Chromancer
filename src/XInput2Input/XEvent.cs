@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 
+namespace XInput2Input;
+
 [StructLayout(LayoutKind.Explicit, Size = 192)]
 internal unsafe struct XEvent
 {

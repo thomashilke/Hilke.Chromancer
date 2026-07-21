@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using Silk.NET.Input;
 
-public class XInput2Keyboard : IKeyboard
+namespace XInput2Input;
+
+internal class XInput2Keyboard : IKeyboard
 {
     public XInput2Keyboard(int deviceId, string name)
     {

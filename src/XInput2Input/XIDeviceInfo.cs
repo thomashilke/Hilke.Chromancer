@@ -1,6 +1,8 @@
 using System;
 using System.Runtime.InteropServices;
 
+namespace XInput2Input;
+
 [StructLayout(LayoutKind.Sequential)]
 internal struct XIDeviceInfo
 {

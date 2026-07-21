@@ -17,4 +17,8 @@
     <PackageReference Include="Silk.NET.Windowing.Sdl" Version="2.23.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\XInput2Input\XInput2Input.csproj" />
+  </ItemGroup>
+
 </Project>

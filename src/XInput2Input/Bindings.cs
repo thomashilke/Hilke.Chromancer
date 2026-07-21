@@ -1,7 +1,9 @@
 using System;
 using System.Runtime.InteropServices;
 
-public static class Bindings
+namespace XInput2Input;
+
+internal static class Bindings
 {
     private const string X11 = "libX11";
     private const string XI = "libXi";

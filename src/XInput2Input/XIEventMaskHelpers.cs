@@ -1,4 +1,6 @@
-public static class XIEventMaskHelpers
+namespace XInput2Input;
+
+internal static class XIEventMaskHelpers
 {
     public const int XI_LASTEVENT = 32;
 

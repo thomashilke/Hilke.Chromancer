@@ -1,4 +1,6 @@
-public static class XI
+namespace XInput2Input;
+
+internal static class XI
 {
     public const int XIAllDevices = 0;
     public const int XIAllMasterDevices = 1;

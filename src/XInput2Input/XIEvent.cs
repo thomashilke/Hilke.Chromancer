@@ -1,4 +1,6 @@
-public static class XIEvent
+namespace XInput2Input;
+
+internal static class XIEvent
 {
     public const int XI_Motion = 6;
     public const int XI_ButtonPress = 4;

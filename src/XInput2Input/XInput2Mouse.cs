@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Numerics;
 using Silk.NET.Input;
 
-public class XInput2Mouse : IMouse
+namespace XInput2Input;
+
+internal class XInput2Mouse : IMouse
 {
     public XInput2Mouse(int deviceId, string name)
     {
