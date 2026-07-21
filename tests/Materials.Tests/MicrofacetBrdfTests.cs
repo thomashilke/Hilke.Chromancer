@@ -1,0 +1,109 @@
+using System.Numerics;
+using Materials;
+using Spectral;
+using Xunit;
+
+namespace Materials.Tests;
+
+public class MicrofacetBrdfTests
+{
+    private static readonly SpectralRange Range = new(400.0, 700.0, 4);
+
+    [Fact]
+    public void Evaluate_IsZero_WhenIncidentDirectionIsBelowTheHorizon()
+    {
+        var brdf = new MicrofacetBrdf(
+            MicrofacetDistributionType.Ggx,
+            0.3,
+            ComplexIor.Dielectric(Range, 1.5)
+        );
+        var n = Vector3.UnitY;
+        var below = new Vector3(0f, -1f, 0f);
+
+        var result = brdf.Evaluate(below, n, n);
+
+        for (var i = 0; i < Range.SampleCount; i++)
+            Assert.Equal(0.0, result[i]);
+    }
+
+    [Fact]
+    public void Evaluate_IsZero_WhenViewDirectionIsBelowTheHorizon()
+    {
+        var brdf = new MicrofacetBrdf(
+            MicrofacetDistributionType.Ggx,
+            0.3,
+            ComplexIor.Dielectric(Range, 1.5)
+        );
+        var n = Vector3.UnitY;
+        var below = new Vector3(0f, -1f, 0f);
+
+        var result = brdf.Evaluate(n, below, n);
+
+        for (var i = 0; i < Range.SampleCount; i++)
+            Assert.Equal(0.0, result[i]);
+    }
+
+    [Theory]
+    [InlineData(MicrofacetDistributionType.Ggx)]
+    [InlineData(MicrofacetDistributionType.Beckmann)]
+    public void Evaluate_AtNormalIncidenceRetroreflection_MatchesManualDGFComposition_ForGold(
+        MicrofacetDistributionType distribution
+    )
+    {
+        // wi = wo = n puts the half-vector exactly on the macro normal (cosThetaM = 1) and
+        // both cosThetaI/cosThetaO at 1 — evaluate the model's own D/G building blocks plus
+        // the Fresnel term it's documented to use (Fresnel.Spectral against the real
+        // measured gold IOR) independently, and confirm Evaluate wires them together as
+        // D * G * F / (4 * cosThetaI * cosThetaO) with no bugs in the composition.
+        const double roughness = 0.3;
+        var ior = MeasuredIorPresets.Gold(Range);
+        var brdf = new MicrofacetBrdf(distribution, roughness, ior);
+        var n = Vector3.UnitY;
+
+        var result = brdf.Evaluate(n, n, n);
+
+        var alpha = roughness * roughness;
+        var d = MicrofacetDistribution.D(distribution, 1.0, alpha);
+        var g = MicrofacetDistribution.G(distribution, 1.0, 1.0, alpha);
+        var fresnel = Fresnel.Spectral(1.0, ior, 1.0);
+        var expected = fresnel * (d * g / 4.0);
+
+        for (var i = 0; i < Range.SampleCount; i++)
+            Assert.Equal(expected[i], result[i], 9);
+    }
+
+    [Fact]
+    public void Evaluate_AtNormalIncidence_DielectricPreset_ReproducesKnownFresnelR0()
+    {
+        // Same composition check as above, but for a lossless dielectric (n = 1.5, k = 0):
+        // R0 = ((n2-n1)/(n2+n1))^2 = 0.04, the same closed-form value FresnelTests already
+        // pins down for Fresnel.Dielectric directly.
+        const double roughness = 0.5;
+        var ior = ComplexIor.Dielectric(Range, 1.5);
+        var brdf = new MicrofacetBrdf(MicrofacetDistributionType.Ggx, roughness, ior);
+        var n = Vector3.UnitY;
+
+        var result = brdf.Evaluate(n, n, n);
+
+        var alpha = roughness * roughness;
+        var d = MicrofacetDistribution.D(MicrofacetDistributionType.Ggx, 1.0, alpha);
+        var g = MicrofacetDistribution.G(MicrofacetDistributionType.Ggx, 1.0, 1.0, alpha);
+        var expectedGeometry = d * g / 4.0;
+
+        for (var i = 0; i < Range.SampleCount; i++)
+            Assert.Equal(0.04 * expectedGeometry, result[i], 9);
+    }
+
+    [Fact]
+    public void Constructor_RejectsRoughnessOutsideZeroOne()
+    {
+        var ior = ComplexIor.Dielectric(Range, 1.5);
+
+        Assert.Throws<System.ArgumentOutOfRangeException>(() =>
+            new MicrofacetBrdf(MicrofacetDistributionType.Ggx, -0.1, ior)
+        );
+        Assert.Throws<System.ArgumentOutOfRangeException>(() =>
+            new MicrofacetBrdf(MicrofacetDistributionType.Ggx, 1.1, ior)
+        );
+    }
+}

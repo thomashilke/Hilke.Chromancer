@@ -327,18 +327,7 @@ src/
       lens's design wavelength and visibly disperses off-axis; each tone
       mapper reproduces its published reference curve on a synthetic HDR
       test ramp.
-- [ ] **Runtime parameter UI (Silk.NET ImGui).** Wire a Silk.NET ImGui
-      overlay into the render loop as its own pass, backed by a live
-      parameter store (camera focal length/aperture/dispersion, sensor
-      sensitivity, tone-mapper choice/params today; material knobs as later
-      `Materials` steps land) that shading/resolve passes read every frame —
-      no restart, no recompile. Resolve the input-routing conflict between
-      `XInput2Input`'s raw device events and ImGui's own IO capture (widget
-      interaction must suppress camera/scene navigation that frame, not
-      fight over the same events). Verify by dragging the aperture/focal-
-      length/tone-mapper controls live and seeing the on-screen
-      dispersion/vignetting/tone-mapping response change with no restart.
-- [ ] **Macroscopic BRDF.** GGX/Beckmann microfacet model with per-band
+- [x] **Macroscopic BRDF.** GGX/Beckmann microfacet model with per-band
       Fresnel from complex IOR; validate dielectric and conductor presets
       (e.g. gold, copper) against tabulated n/k data and expected Fresnel
       reflectance at normal incidence.
@@ -350,6 +339,17 @@ src/
       term as a pluggable `Materials` module; validate against an analytic
       case (e.g. diffraction-grating peak angles from the grating equation,
       or a known thin-film interference color) before trusting it visually.
+- [ ] **Runtime parameter UI (Silk.NET ImGui).** Wire a Silk.NET ImGui
+      overlay into the render loop as its own pass, backed by a live
+      parameter store (camera focal length/aperture/dispersion, sensor
+      sensitivity, tone-mapper choice/params today; material knobs as later
+      `Materials` steps land) that shading/resolve passes read every frame —
+      no restart, no recompile. Resolve the input-routing conflict between
+      `XInput2Input`'s raw device events and ImGui's own IO capture (widget
+      interaction must suppress camera/scene navigation that frame, not
+      fight over the same events). Verify by dragging the aperture/focal-
+      length/tone-mapper controls live and seeing the on-screen
+      dispersion/vignetting/tone-mapping response change with no restart.
 - [ ] **Comparative experiment harness.** One scene, one surface, runtime
       toggle between macro/meso/micro layers via the parameter UI (camera
       navigation stays on `XInput2Input`) — the actual deliverable this plan
