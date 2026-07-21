@@ -361,7 +361,7 @@ every step, not just at the end.
    composes the refactored `SpectralShadingPass`/`SpectralResolvePass`
    internally. Implements `IRenderPass` so it drops straight into
    `RenderPipeline.AddPass`.
-9. [ ] **Rewrite `Program.cs`.** `OnLoad` becomes: build `Scene` (add the
+9. [x] **Rewrite `Program.cs`.** `OnLoad` becomes: build `Scene` (add the
    sphere entity + the one directional light, same values as today),
    build `Camera` (same `ThinLensCamera` construction as today, plus a
    `Transform` placed at `(0, 0, 3)` looking at the origin — replacing the

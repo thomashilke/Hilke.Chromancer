@@ -110,11 +110,6 @@ public class Program
 
         var (sphereVertices, sphereIndices) = SphereMeshGenerator.Create();
         var sphereMesh = new GLMesh(gl, sphereVertices, sphereIndices);
-        var spectralTarget = new RenderTarget(
-            gl,
-            _renderHost.Window.FramebufferSize.X,
-            _renderHost.Window.FramebufferSize.Y
-        );
 
         var lambertianFamily = new LambertianMaterial(_shaderService);
         var scene = new Scene(range);
@@ -135,18 +130,14 @@ public class Program
             }
         );
 
-        _renderHost.Pipeline.AddPass(
-            new SpectralShadingPass(gl, spectralTarget, scene, sceneCamera, cmf)
-        );
         var viewport = new Viewport(
             0,
             0,
             _renderHost.Window.FramebufferSize.X,
             _renderHost.Window.FramebufferSize.Y
         );
-        _renderHost.Pipeline.AddPass(
-            new SpectralResolvePass(gl, _shaderService, sceneCamera, viewport)
-        );
+        var view = new View(gl, _shaderService, scene, sceneCamera, viewport, cmf);
+        _renderHost.Pipeline.AddPass(view);
         _input = new XInput2InputContext(_renderHost!.Window);
 
         _renderHost.Window.Update += (double _) =>
