@@ -165,6 +165,16 @@ flowchart TB
   the same ordered list reads it, binds it to a texture unit, and samples it.
   Pipeline order *is* the dependency graph; `GetInput` throws naming the
   missing key if a pass runs before whatever publishes what it needs.
+- **`Scene`/`Camera`/`View`.** `Scene` is pure data (entities: mesh +
+  `Transform` + material; `DirectionalLight`s), sampled against one
+  `SpectralRange` — no GL calls, no pass logic. `View : IRenderPass` owns a
+  `Viewport`-sized `RenderTarget` and composes the shading/resolve passes
+  internally, rendering one `Scene` through one `Camera` into one
+  sub-rectangle of the default framebuffer — the seam multiple simultaneous
+  views (split-screen, picture-in-picture) will hang off later without
+  redesigning `View` itself. `Program.cs` shrinks to authoring a `Scene`, a
+  `Camera`, and a `View`, instead of assembling passes and shader handles by
+  hand.
 - **Resize.** `IRenderPass` gets a `Resize(int width, int height)` member
   (default no-op) that `RenderPipeline` forwards from
   `RenderHost.OnFramebufferResize`, so passes owning window-sized
@@ -201,6 +211,12 @@ flowchart TB
   their published reference curves on a synthetic HDR test ramp — the same
   "validate against known references" discipline the rest of `Spectral` and
   `Rendering` already follow.
+- **World placement.** `ThinLensCamera` (above) stays optics/sensor-only,
+  matching its own single-responsibility doc comment; `Camera` composes it
+  with a `Transform` (position/rotation) plus the field of view it derives
+  from the lens and a free-standing far clip plane — the seam that turns
+  pure optics into "where is this camera in the world, and what does it
+  see."
 
 ### Geometry
 Geometry meshes are typically indexed, and can have more or less any

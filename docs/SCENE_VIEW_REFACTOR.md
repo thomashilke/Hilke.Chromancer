@@ -383,13 +383,13 @@ every step, not just at the end.
     `Camera.ViewMatrix`/`ProjectionMatrix` (given a fixed position/
     rotation/FOV/aspect, assert against hand-computed matrices), `Scene`
     entity/light list management.
-11. [ ] **Final smoke test.** `dotnet run --project src/App`: sphere renders
+11. [x] **Final smoke test.** `dotnet run --project src/App`: sphere renders
     and spins identically to pre-refactor behavior; edit
     `assets/shaders/spectral_shading.glsl` on disk while running and
     confirm hot-reload still applies with no restart (proves `View`'s
     owned `Handle<GLShaderProgram>`/`DirectoryWatcher` wiring is
     equivalent to the code it replaced).
-12. [ ] **Cleanup.** Run `dotnet csharpier format` on every created/modified
+12. [x] **Cleanup.** Run `dotnet csharpier format` on every created/modified
     file (per `AGENTS.md`). Remove any now-unused `using` directives in
     `Program.cs` (`Silk.NET.OpenGL` most likely, since `GL` no longer
     needs to be threaded through `Program.cs` by hand once `View` owns
