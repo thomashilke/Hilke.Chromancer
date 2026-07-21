@@ -375,7 +375,7 @@ every step, not just at the end.
    the max-radiance-to-luminance-1 mapping) stays in `Program.cs` — it's
    scene-authoring logic (depends on the specific light/reflectance
    chosen), not `View` machinery.
-10. [ ] **Update `Rendering.Tests`.** `RecordingPass`-style tests for `View`
+10. [x] **Update `Rendering.Tests`.** `RecordingPass`-style tests for `View`
     itself need a real `GL` context and are out of scope for automated
     tests per the existing convention (`RenderHost`/`ClearScreenPass`/GL
     wrappers have none either — "Verify that code by actually running the
