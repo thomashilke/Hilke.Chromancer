@@ -23,8 +23,13 @@ namespace Rendering;
 /// <c>uLightCount</c>/<c>uLightDirectionWorld</c>/<c>uIlluminant</c> (<see cref="Scene.Lights"/>),
 /// <c>uXBar</c>/<c>uYBar</c>/<c>uZBar</c>/<c>uBandWidthNm</c> (the CIE color-matching
 /// functions used to integrate outgoing spectral radiance into the CIE XYZ this pass
-/// accumulates), and <c>uCameraPositionWorld</c> (the world-space eye position, needed by
-/// any family whose BRDF depends on view direction). See
+/// accumulates), <c>uCameraPositionWorld</c> (the world-space eye position, needed by
+/// any family whose BRDF depends on view direction), and the image-based-lighting globals
+/// <c>uEnvironmentIrradiance</c>/<c>uEnvironmentRadiance</c>/<c>uHasEnvironment</c>/
+/// <c>uEnvironmentIntensity</c>/<c>uEnvironmentMaxLod</c> (<see cref="Scene.Environment"/>,
+/// always uploaded — <c>uHasEnvironment</c> is 0 when <see cref="Scene.Environment"/> is
+/// null, so a shader that doesn't declare the rest is unaffected; <c>GetUniformLocation</c>
+/// returning -1 for an undeclared name makes uploading them unconditionally safe). See
 /// <c>assets/shaders/lambertian.glsl</c> and <c>assets/shaders/metallic_roughness.glsl</c>
 /// for two families honoring this contract.
 /// </summary>

@@ -15,6 +15,7 @@ public class Program
     private static XInput2InputContext? _input;
     private static AssetManager? _assets;
     private static ShaderService? _shaderService;
+    private static EnvironmentLight? _environmentLight;
 
     public static void Main(string[] args)
     {
@@ -45,7 +46,11 @@ public class Program
     /// pipeline (the pipeline's own passes are disposed by <see cref="Rendering.RenderHost"/>
     /// itself at the same point). Disposing these after <see cref="RenderHost.Run"/>
     /// returns is too late: by then the native context is already torn down.</summary>
-    private static void OnClosing() => _shaderService?.Dispose();
+    private static void OnClosing()
+    {
+        _shaderService?.Dispose();
+        _environmentLight?.Dispose();
+    }
 
     private static void OnScroll(IMouse mouse, ScrollWheel scrollWheel)
     {
@@ -150,6 +155,31 @@ public class Program
         metallicEntity.Transform.Position = new Vector3(1.2f, 0f, 0f);
         metallicEntity.Transform.Scale = new Vector3(0.4f);
         scene.Entities.Add(metallicEntity);
+
+        var environmentPath = Path.Combine(FindRepoRoot(), "assets", "textures", "studio_env.png");
+        _environmentLight = new EnvironmentLight(
+            gl,
+            _assets,
+            environmentPath,
+            range,
+            intensity: 6.0
+        );
+        scene.Environment = _environmentLight;
+
+        // A large sphere enclosing the whole scene (camera stays well inside it, radius
+        // chosen with margin under Camera.FarPlane's default of 100 world units) that
+        // renders Scene.Environment directly as the visible background, reusing the same
+        // unit sphere mesh other entities use -- see SkyMaterial's doc comment.
+        var skyMaterialFamily = new SkyMaterial(_shaderService);
+        var skyEntity = new SceneEntity(
+            sphereMesh,
+            new MaterialInstance<SkyMaterial.Parameters>(
+                skyMaterialFamily,
+                new SkyMaterial.Parameters()
+            )
+        );
+        skyEntity.Transform.Scale = new Vector3(40f);
+        scene.Entities.Add(skyEntity);
         scene.Lights.Add(
             new DirectionalLight
             {

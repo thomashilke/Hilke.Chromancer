@@ -1,0 +1,79 @@
+using System;
+using System.IO;
+using Assets;
+using Silk.NET.OpenGL;
+using Spectral;
+
+namespace Rendering;
+
+/// <summary>
+/// Scene-wide image-based ambient light: loads an equirectangular environment map from disk
+/// via <see cref="EnvironmentMapAssetImporter"/> and exposes the resulting
+/// <see cref="RadianceTexture"/> (specular, mip-chain) and <see cref="IrradianceTexture"/>
+/// (diffuse) for <see cref="SpectralShadingPass"/> to bind. Hot-reload wrapper mirroring
+/// <see cref="ShaderService"/>'s <c>Load</c>/<c>Dispose</c> pattern exactly: owns its own
+/// <see cref="DirectoryWatcher"/>, disposes the superseded <see cref="EnvironmentTextures"/>
+/// on <see cref="Handle{T}.Reloaded"/>, and disposes the current one on
+/// <see cref="Dispose"/>.
+/// </summary>
+public sealed class EnvironmentLight : IDisposable
+{
+    private readonly DirectoryWatcher _watcher;
+    private readonly Handle<EnvironmentTextures> _handle;
+    private EnvironmentTextures _current;
+    private bool _disposed;
+
+    public double Intensity { get; set; }
+
+    public EnvironmentLight(
+        GL gl,
+        AssetManager assets,
+        string absolutePath,
+        SpectralRange range,
+        double intensity = 1.0
+    )
+    {
+        ArgumentNullException.ThrowIfNull(gl);
+        ArgumentNullException.ThrowIfNull(assets);
+        ArgumentNullException.ThrowIfNull(absolutePath);
+        Intensity = intensity;
+
+        var directory =
+            Path.GetDirectoryName(absolutePath)
+            ?? throw new ArgumentException(
+                "absolutePath must have a containing directory.",
+                nameof(absolutePath)
+            );
+        _watcher = new DirectoryWatcher(assets, directory);
+
+        _handle = assets.Load(absolutePath, new EnvironmentMapAssetImporter(gl, range));
+        _current = _handle.Value;
+        _handle.Reloaded += textures =>
+        {
+            _current.Radiance.Dispose();
+            _current.Irradiance.Dispose();
+            _current = textures;
+        };
+    }
+
+    public GLTexture RadianceTexture => _current.Radiance;
+    public GLTexture IrradianceTexture => _current.Irradiance;
+
+    /// <summary>Index of the last valid mip level of <see cref="RadianceTexture"/> — the
+    /// fragment shaders' <c>uEnvironmentMaxLod</c>, multiplied by roughness to pick a
+    /// blurrier (higher-roughness-prefiltered) level. Fixed by
+    /// <see cref="EnvironmentMapAssetImporter.SpecularLevelCount"/>, not derived from texture
+    /// dimensions — every level is hand-authored, not GL-auto-generated.</summary>
+    public float MaxLod => EnvironmentMapAssetImporter.SpecularLevelCount - 1;
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _watcher.Dispose();
+        _current.Radiance.Dispose();
+        _current.Irradiance.Dispose();
+        _disposed = true;
+    }
+}

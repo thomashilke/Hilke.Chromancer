@@ -40,14 +40,15 @@ public sealed class GLTexture : IDisposable
         InternalFormat internalFormat,
         PixelFormat format,
         PixelType type,
-        void* pixels
+        void* pixels,
+        int level = 0
     )
     {
         ThrowIfDisposed();
         Bind();
         _gl.TexImage2D(
             Target,
-            0,
+            level,
             internalFormat,
             (uint)width,
             (uint)height,
@@ -56,8 +57,11 @@ public sealed class GLTexture : IDisposable
             type,
             pixels
         );
-        Width = width;
-        Height = height;
+        if (level == 0)
+        {
+            Width = width;
+            Height = height;
+        }
     }
 
     public void SetParameter(TextureParameterName name, int value)

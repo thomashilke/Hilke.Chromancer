@@ -49,13 +49,17 @@ public sealed class DirectionalLight
 /// observer/sensor response. That belongs to <c>View</c> (the simulation of light behavior),
 /// which owns it alongside the shading/resolve programs. <see cref="Lights"/> is a list from
 /// day one, even though today only one directional light exists, so the shading pass can sum
-/// contributions instead of hardcoding a single light field.
+/// contributions instead of hardcoding a single light field. <see cref="Environment"/> is
+/// nullable and singular (not a list like <see cref="Lights"/>) — nothing in the shading
+/// model blends multiple environment maps; it is the scene-wide optional image-based
+/// ambient light.
 /// </summary>
 public sealed class Scene
 {
     public SpectralRange Range { get; }
     public List<SceneEntity> Entities { get; } = new();
     public List<DirectionalLight> Lights { get; } = new();
+    public EnvironmentLight? Environment { get; set; }
 
     public Scene(SpectralRange range)
     {

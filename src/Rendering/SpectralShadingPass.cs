@@ -24,7 +24,11 @@ namespace Rendering;
 /// <see cref="GLShaderProgram"/> via <see cref="IShaderService"/>) and switches
 /// <see cref="GLShaderProgram.Use"/> per entity, re-uploading the shared globals every
 /// family's shader must accept — see <see cref="IMaterialFamily{TParameters}"/>'s "shading
-/// pipeline contract" doc comment. Re-uploading those
+/// pipeline contract" doc comment, including the optional <see cref="Scene.Environment"/>
+/// image-based-lighting uniforms (<c>uEnvironmentIrradiance</c>/<c>uEnvironmentRadiance</c>/
+/// <c>uHasEnvironment</c>/<c>uEnvironmentIntensity</c>/<c>uEnvironmentMaxLod</c>), always
+/// uploaded — <c>uHasEnvironment</c> gates them off when <see cref="Scene.Environment"/> is
+/// null. Re-uploading those
 /// globals per entity (rather than once per distinct program) is prototype-grade — fine at
 /// today's one-entity scale; revisit (e.g. group draws by material) if entity count grows
 /// enough for it to matter.
@@ -111,6 +115,21 @@ public sealed class SpectralShadingPass : IRenderPass
                     Vector3.Normalize(light.DirectionWorld)
                 );
                 program.SetUniform($"uIlluminant[{i}]", light.Illuminant);
+            }
+
+            if (_scene.Environment is { } environment)
+            {
+                environment.IrradianceTexture.Bind(TextureUnit.Texture0);
+                program.SetUniform("uEnvironmentIrradiance", 0);
+                environment.RadianceTexture.Bind(TextureUnit.Texture1);
+                program.SetUniform("uEnvironmentRadiance", 1);
+                program.SetUniform("uEnvironmentMaxLod", environment.MaxLod);
+                program.SetUniform("uEnvironmentIntensity", (float)environment.Intensity);
+                program.SetUniform("uHasEnvironment", 1);
+            }
+            else
+            {
+                program.SetUniform("uHasEnvironment", 0);
             }
 
             var model = entity.Transform.LocalToWorld;

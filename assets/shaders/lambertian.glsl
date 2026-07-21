@@ -46,6 +46,30 @@ uniform float uBandWidthNm;
 // BindUniforms, not the pass.
 uniform float uReflectance[BAND_COUNT]; // unitless Lambertian albedo per band, [0, 1]
 
+// Image-based ambient lighting (Rendering.EnvironmentLight / Assets.EnvironmentIrradianceMap):
+// uEnvironmentIrradiance stores a precomputed cosine-weighted hemisphere irradiance map,
+// already divided by pi, as a Jakob-Hanika (C0,C1,C2) coefficient texture -- same encoding
+// SpectralTextureAssetImporter uses for material color textures. uHasEnvironment gates the
+// whole term off when Scene.Environment is null.
+uniform sampler2D uEnvironmentIrradiance;
+uniform bool uHasEnvironment;
+uniform float uEnvironmentIntensity;
+
+// Mirrors Spectral.SigmoidPolynomial.Sigmoid/Evaluate exactly: x is the band's wavelength
+// remapped to [-1, 1], matching SpectralRange's uniform-band-width layout.
+float sigmoidPolynomial(vec3 c, float x) {
+    float v = (c.z * x + c.y) * x + c.x;
+    return 0.5 + v / (2.0 * sqrt(1.0 + v * v));
+}
+
+// Mirrors Assets.EquirectangularMapping.DirectionToUv exactly -- the CPU-side irradiance
+// convolution and this GPU-side sample must agree on which texel is which direction.
+vec2 directionToEquirectangularUv(vec3 d) {
+    float u = atan(d.x, -d.z) / (2.0 * 3.14159265358979323846) + 0.5;
+    float v = acos(clamp(d.y, -1.0, 1.0)) / 3.14159265358979323846;
+    return vec2(u, v);
+}
+
 // Same per-band Lambertian formula as Rendering.SpectralLambertianShading.Shade:
 // outgoing radiance(lambda) = illuminant(lambda) * reflectance(lambda) / pi * cosTheta,
 // rectangular-quadrature integrated against the CIE 1931 color-matching functions -> XYZ,
@@ -64,6 +88,18 @@ void main() {
 
         for (int band = 0; band < BAND_COUNT; ++band) {
             float radiance = uIlluminant[lightIndex][band] * uReflectance[band] * lambertianFactor;
+            x += radiance * uXBar[band];
+            y += radiance * uYBar[band];
+            z += radiance * uZBar[band];
+        }
+    }
+
+    if (uHasEnvironment) {
+        vec3 envCoeffs = texture(uEnvironmentIrradiance, directionToEquirectangularUv(n)).rgb;
+        for (int band = 0; band < BAND_COUNT; ++band) {
+            float bandX = 2.0 * (float(band) + 0.5) / float(BAND_COUNT) - 1.0;
+            float irradiance = sigmoidPolynomial(envCoeffs, bandX) * uEnvironmentIntensity;
+            float radiance = irradiance * uReflectance[band] / 3.14159265358979323846;
             x += radiance * uXBar[band];
             y += radiance * uYBar[band];
             z += radiance * uZBar[band];
