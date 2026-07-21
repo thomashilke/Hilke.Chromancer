@@ -116,8 +116,17 @@ public class Program
             _renderHost.Window.FramebufferSize.Y
         );
 
+        var lambertianFamily = new LambertianMaterial(_shaderService);
         var scene = new Scene(range);
-        scene.Entities.Add(new SceneEntity(sphereMesh, new LambertianMaterial(reflectance)));
+        scene.Entities.Add(
+            new SceneEntity(
+                sphereMesh,
+                new MaterialInstance<LambertianMaterial.Parameters>(
+                    lambertianFamily,
+                    new LambertianMaterial.Parameters(reflectance)
+                )
+            )
+        );
         scene.Lights.Add(
             new DirectionalLight
             {
@@ -127,7 +136,7 @@ public class Program
         );
 
         _renderHost.Pipeline.AddPass(
-            new SpectralShadingPass(gl, _shaderService, spectralTarget, scene, sceneCamera, cmf)
+            new SpectralShadingPass(gl, spectralTarget, scene, sceneCamera, cmf)
         );
         var viewport = new Viewport(
             0,

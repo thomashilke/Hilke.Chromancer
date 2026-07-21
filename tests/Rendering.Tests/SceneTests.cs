@@ -30,8 +30,8 @@ public class SceneTests
     public void Entities_AddedEntity_IsReadBackInOrder()
     {
         var scene = new Scene(Range);
-        var materialA = new LambertianMaterial(SpectralDistribution.Constant(Range, 0.2));
-        var materialB = new LambertianMaterial(SpectralDistribution.Constant(Range, 0.8));
+        var materialA = new FakeMaterial();
+        var materialB = new FakeMaterial();
         var entityA = new SceneEntity(null!, materialA);
         var entityB = new SceneEntity(null!, materialB);
 
@@ -59,7 +59,7 @@ public class SceneTests
     [Fact]
     public void SceneEntity_Constructor_SetsMeshAndMaterial()
     {
-        var material = new LambertianMaterial(SpectralDistribution.Constant(Range, 0.5));
+        var material = new FakeMaterial();
 
         var entity = new SceneEntity(null!, material);
 
@@ -70,10 +70,7 @@ public class SceneTests
     [Fact]
     public void SceneEntity_Transform_DefaultsToIdentity()
     {
-        var entity = new SceneEntity(
-            null!,
-            new LambertianMaterial(SpectralDistribution.Constant(Range, 0.5))
-        );
+        var entity = new SceneEntity(null!, new FakeMaterial());
 
         Assert.Equal(Vector3.Zero, entity.Transform.Position);
         Assert.Equal(Quaternion.Identity, entity.Transform.Rotation);
@@ -83,11 +80,8 @@ public class SceneTests
     [Fact]
     public void SceneEntity_Material_IsMutable()
     {
-        var entity = new SceneEntity(
-            null!,
-            new LambertianMaterial(SpectralDistribution.Constant(Range, 0.5))
-        );
-        var updated = new LambertianMaterial(SpectralDistribution.Constant(Range, 0.9));
+        var entity = new SceneEntity(null!, new FakeMaterial());
+        var updated = new FakeMaterial();
 
         entity.Material = updated;
 

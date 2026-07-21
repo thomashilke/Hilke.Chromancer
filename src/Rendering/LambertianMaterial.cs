@@ -1,36 +1,63 @@
+using System;
+using Assets;
 using Spectral;
 
 namespace Rendering;
 
 /// <summary>
-/// The uniform parameters of the Lambertian material family — the first (and currently only)
-/// entry in what will become a family of material types, one per light-interaction model,
-/// each paired with its own dedicated fragment shader (the metallic/roughness workflow,
-/// Bragg diffraction gratings, thin-film layers, ... are the planned next families). A
-/// material family's fragment shader is the actual implementation of its light-interaction
-/// model; the family's type here (<see cref="LambertianMaterial"/> today) is just the
-/// GL-free bag of uniform parameters that shader reads — for Lambertian, a single flat
-/// <see cref="SpectralDistribution"/> reflectance.
+/// The Lambertian material family — the first (and, until a second family lands, only)
+/// <see cref="IMaterialFamily{TParameters}"/>: paired with
+/// <c>assets/shaders/lambertian.glsl</c>, the dedicated fragment shader that implements the
+/// actual diffuse BRDF (see <see cref="SpectralLambertianShading"/> for the GL-free
+/// reference it mirrors). Loads (and hot-reload-tracks) that shader itself via
+/// <see cref="IShaderService"/> at construction — <see cref="SpectralShadingPass"/> never
+/// resolves a shader path on this family's behalf, which is what lets a second family (e.g.
+/// the planned metallic/roughness microfacet workflow, see <c>src/Materials</c>) bring its
+/// own shader without touching the pass.
 ///
-/// Kept separate from a <see cref="SceneEntity"/>'s geometry
-/// (<see cref="SceneEntity.Mesh"/>/<see cref="SceneEntity.Transform"/>) — a mesh describes
-/// shape, a material describes how that shape scatters light.
+/// One <see cref="LambertianMaterial"/> instance is shared by every <see cref="SceneEntity"/>
+/// using it (one shader, loaded once); what varies per entity is a <see cref="Parameters"/>
+/// value, held by that entity's own <see cref="MaterialInstance{TParameters}"/> — see that
+/// type and <see cref="IMaterialFamily{TParameters}"/> for the family/instance split this
+/// implements.
 ///
-/// No common base type/interface across families yet — with only one family implemented,
-/// a shared `IMaterial`/BRDF-selection abstraction would be speculative (the repo avoids
-/// this kind of premature abstraction elsewhere, e.g. `IRenderPass` staying a flat list
-/// instead of a DAG scheduler). Introducing that base, and — just as importantly — the
-/// per-material shader dispatch it implies (today's single global
-/// `Func&lt;GLShaderProgram&gt;` shading-program provider assumes one shader for every
-/// entity in a `View`; a second family needs the shading step to pick the right program per
-/// entity's material) is the natural point to do both at once, when the second family lands.
+/// Owning a real <see cref="GLShaderProgram"/> makes this GL-bound, the same as
+/// <see cref="RenderHost"/>/<see cref="ClearScreenPass"/>/the GL resource wrappers — no
+/// automated test exists for it; verify by running the app (see <c>AGENTS.md</c>'s
+/// Testing &amp; QA section). <c>Rendering.Tests.FakeMaterial</c> stands in for tests that
+/// only need *some* <see cref="IMaterial"/> on an entity.
 /// </summary>
-public sealed class LambertianMaterial
+public sealed class LambertianMaterial : IMaterialFamily<LambertianMaterial.Parameters>
 {
-    public SpectralDistribution Reflectance { get; set; }
+    /// <summary>One entity's instance of the Lambertian family's parameter set: a single
+    /// flat per-band reflectance. Kept separate from a <see cref="SceneEntity"/>'s geometry
+    /// (<see cref="SceneEntity.Mesh"/>/<see cref="SceneEntity.Transform"/>) — a mesh
+    /// describes shape, a material describes how that shape scatters light.</summary>
+    public readonly record struct Parameters(SpectralDistribution Reflectance);
 
-    public LambertianMaterial(SpectralDistribution reflectance)
+    private const string ShaderRelativePath = "lambertian.glsl";
+
+    private readonly Handle<GLShaderProgram> _programHandle;
+
+    public LambertianMaterial(IShaderService shaders)
     {
-        Reflectance = reflectance;
+        ArgumentNullException.ThrowIfNull(shaders);
+        _programHandle = shaders.Load(ShaderRelativePath);
+    }
+
+    public GLShaderProgram Program => _programHandle.Value;
+
+    public void BindParameters(
+        GLShaderProgram program,
+        SpectralRange range,
+        in Parameters parameters
+    )
+    {
+        if (parameters.Reflectance.Range != range)
+            throw new InvalidOperationException(
+                "LambertianMaterial.Parameters.Reflectance must share the owning Scene's SpectralRange."
+            );
+
+        program.SetUniform("uReflectance", parameters.Reflectance);
     }
 }

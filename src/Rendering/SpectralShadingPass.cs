@@ -1,6 +1,5 @@
 using System;
 using System.Numerics;
-using Assets;
 using Silk.NET.OpenGL;
 using Spectral;
 
@@ -9,43 +8,47 @@ namespace Rendering;
 /// <summary>
 /// First stage of the spectral shading pipeline skeleton (feature plan: "Spectral shading
 /// pipeline skeleton"). Renders every <see cref="Scene.Entities"/> mesh into an off-screen
-/// <see cref="RenderTarget"/>, evaluating the same per-band Lambertian formula as
-/// <see cref="SpectralLambertianShading.Shade"/> once per pixel in the fragment shader —
-/// an outer per-light loop (bounded to <see cref="MaxLights"/>, mirroring the "fixed N, not
-/// general" style already used for the inner per-band wavelength loop) accumulating CIE XYZ,
-/// no per-band/per-light framebuffers or blending, per the plan's "first cut" scope — and
+/// <see cref="RenderTarget"/>, accumulating CIE XYZ per pixel via each entity's own
+/// <see cref="IMaterial"/> — an outer per-light loop (bounded to <see cref="MaxLights"/>,
+/// mirroring the "fixed N, not general" style already used for the inner per-band
+/// wavelength loop every material's shader runs) summing light contributions, no
+/// per-band/per-light framebuffers or blending, per the plan's "first cut" scope — and
 /// publishes the resulting XYZ texture under <see cref="OutputKey"/> for
 /// <see cref="SpectralResolvePass"/> to consume via <see cref="RenderPassContext.GetInput{T}"/>.
 /// Owns the render target it was constructed with (disposes it on <see cref="Dispose"/>);
-/// <see cref="Scene"/>'s meshes are owned by whoever built the scene, not this pass.
+/// <see cref="Scene"/>'s meshes and materials are owned by whoever built the scene, not
+/// this pass.
+///
+/// Deliberately ignorant of any specific material family: it never loads a shader itself
+/// (each family, an <see cref="IMaterialFamily{TParameters}"/>, loads and owns its own
+/// <see cref="GLShaderProgram"/> via <see cref="IShaderService"/>) and switches
+/// <see cref="GLShaderProgram.Use"/> per entity, re-uploading the shared globals every
+/// family's shader must accept — see <see cref="IMaterialFamily{TParameters}"/>'s "shading
+/// pipeline contract" doc comment. Re-uploading those
+/// globals per entity (rather than once per distinct program) is prototype-grade — fine at
+/// today's one-entity scale; revisit (e.g. group draws by material) if entity count grows
+/// enough for it to matter.
 /// </summary>
 public sealed class SpectralShadingPass : IRenderPass
 {
     public const string OutputKey = "SpectralXyz";
 
-    /// <summary>Shader loaded via <see cref="IShaderService"/>, relative to its shaders
-    /// directory. Matches <c>assets/shaders/spectral_shading.glsl</c>.</summary>
-    private const string ShaderRelativePath = "spectral_shading.glsl";
-
     /// <summary>Upper bound on <see cref="Scene.Lights"/> contributions summed per pixel —
-    /// matches <c>MAX_LIGHTS</c> in <c>spectral_shading.glsl</c>. Extra lights beyond this
-    /// bound are silently dropped, same "fixed N, not general" prototype style already used
-    /// for the shader's spectral-band count.</summary>
+    /// matches <c>MAX_LIGHTS</c> in every material's fragment shader (e.g.
+    /// <c>assets/shaders/lambertian.glsl</c>). Extra lights beyond this bound are silently
+    /// dropped, same "fixed N, not general" prototype style already used for the shader's
+    /// spectral-band count.</summary>
     private const int MaxLights = 4;
 
     private readonly GL _gl;
-    private readonly Handle<GLShaderProgram> _program;
     private readonly RenderTarget _target;
     private readonly Scene _scene;
     private readonly Camera _camera;
-    private readonly float[] _xBar;
-    private readonly float[] _yBar;
-    private readonly float[] _zBar;
+    private readonly ColorMatchingFunctions _cmf;
     private readonly float _bandWidthNm;
 
     public SpectralShadingPass(
         GL gl,
-        IShaderService shaders,
         RenderTarget target,
         Scene scene,
         Camera camera,
@@ -53,9 +56,6 @@ public sealed class SpectralShadingPass : IRenderPass
     )
     {
         _gl = gl ?? throw new ArgumentNullException(nameof(gl));
-        _program = (shaders ?? throw new ArgumentNullException(nameof(shaders))).Load(
-            ShaderRelativePath
-        );
         _target = target ?? throw new ArgumentNullException(nameof(target));
         _scene = scene ?? throw new ArgumentNullException(nameof(scene));
         _camera = camera ?? throw new ArgumentNullException(nameof(camera));
@@ -63,9 +63,7 @@ public sealed class SpectralShadingPass : IRenderPass
         if (cmf.Range != scene.Range)
             throw new ArgumentException("cmf must share scene's SpectralRange.", nameof(cmf));
 
-        _xBar = ToFloatArray(cmf.XBar);
-        _yBar = ToFloatArray(cmf.YBar);
-        _zBar = ToFloatArray(cmf.ZBar);
+        _cmf = cmf;
         _bandWidthNm = (float)scene.Range.BandWidthNm;
     }
 
@@ -83,41 +81,43 @@ public sealed class SpectralShadingPass : IRenderPass
         var aspect = _target.Height > 0 ? (float)_target.Width / _target.Height : 1f;
         var projection = _camera.ProjectionMatrix(aspect);
 
-        var program = _program.Value;
-        program.Use();
-        program.SetUniform("uXBar", _xBar);
-        program.SetUniform("uYBar", _yBar);
-        program.SetUniform("uZBar", _zBar);
-        program.SetUniform("uBandWidthNm", _bandWidthNm);
-
         var lightCount = Math.Min(_scene.Lights.Count, MaxLights);
-        program.SetUniform("uLightCount", lightCount);
         for (var i = 0; i < lightCount; i++)
         {
-            var light = _scene.Lights[i];
-            if (light.Illuminant.Range != _scene.Range)
+            if (_scene.Lights[i].Illuminant.Range != _scene.Range)
                 throw new InvalidOperationException(
                     "every DirectionalLight.Illuminant must share Scene.Range."
                 );
-
-            program.SetUniform(
-                $"uLightDirectionWorld[{i}]",
-                Vector3.Normalize(light.DirectionWorld)
-            );
-            program.SetUniform($"uIlluminant[{i}]", ToFloatArray(light.Illuminant));
         }
 
         foreach (var entity in _scene.Entities)
         {
-            if (entity.Material.Reflectance.Range != _scene.Range)
-                throw new InvalidOperationException(
-                    "every SceneEntity.Material.Reflectance must share Scene.Range."
+            var program = entity.Material.Program;
+            program.Use();
+
+            // Globals every material family's shader must accept -- see IMaterial's
+            // shading pipeline contract.
+            program.SetUniform("uXBar", _cmf.XBar);
+            program.SetUniform("uYBar", _cmf.YBar);
+            program.SetUniform("uZBar", _cmf.ZBar);
+            program.SetUniform("uBandWidthNm", _bandWidthNm);
+
+            program.SetUniform("uLightCount", lightCount);
+            for (var i = 0; i < lightCount; i++)
+            {
+                var light = _scene.Lights[i];
+                program.SetUniform(
+                    $"uLightDirectionWorld[{i}]",
+                    Vector3.Normalize(light.DirectionWorld)
                 );
+                program.SetUniform($"uIlluminant[{i}]", light.Illuminant);
+            }
 
             var model = entity.Transform.LocalToWorld;
             program.SetUniform("uModel", model);
             program.SetUniform("uMvp", model * view * projection);
-            program.SetUniform("uReflectance", ToFloatArray(entity.Material.Reflectance));
+
+            entity.Material.Bind(program, _scene.Range);
 
             entity.Mesh.Bind();
             unsafe
@@ -132,14 +132,6 @@ public sealed class SpectralShadingPass : IRenderPass
         }
 
         context.SetOutput(OutputKey, _target.Color);
-    }
-
-    private static float[] ToFloatArray(SpectralDistribution distribution)
-    {
-        var result = new float[distribution.Count];
-        for (var i = 0; i < result.Length; i++)
-            result[i] = (float)distribution[i];
-        return result;
     }
 
     public void Dispose()

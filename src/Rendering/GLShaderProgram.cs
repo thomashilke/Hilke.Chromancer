@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using Silk.NET.OpenGL;
+using Spectral;
 
 namespace Rendering;
 
@@ -122,6 +123,19 @@ public sealed class GLShaderProgram : IDisposable
     {
         ThrowIfDisposed();
         _gl.Uniform1(GetUniformLocation(name), values);
+    }
+
+    /// <summary>Uploads a <see cref="SpectralDistribution"/> (e.g. a material's per-band
+    /// reflectance, or a light's illuminant) as a <c>float[N]</c> array uniform —
+    /// the double-to-float narrowing every material/pass needs when handing the spectral
+    /// core's double-precision samples to a GLSL array uniform, centralized here instead
+    /// of duplicated per call site.</summary>
+    public void SetUniform(string name, SpectralDistribution distribution)
+    {
+        Span<float> values = stackalloc float[distribution.Count];
+        for (var i = 0; i < values.Length; i++)
+            values[i] = (float)distribution[i];
+        SetUniform(name, values);
     }
 
     /// <summary>Uploads a 4x4 matrix built from row-vector-convention libraries (e.g.

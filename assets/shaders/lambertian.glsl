@@ -20,7 +20,7 @@ void main() {
 #version 460 core
 
 // Must match Spectral.SpectralRange.Default (380-780 nm, 32 bands) -- Rendering's
-// SpectralShadingPass uploads exactly this many samples per array below.
+// SpectralShadingPass uploads exactly this many CMF/illuminant samples per array below.
 #define BAND_COUNT 32
 
 // Must match Rendering.SpectralShadingPass.MaxLights -- extra Scene.Lights beyond this
@@ -31,14 +31,20 @@ in vec3 vWorldNormal;
 
 out vec4 FragXyz;
 
+// Globals every material family's fragment shader must accept -- uploaded once per draw
+// call by SpectralShadingPass itself, not by the material (see Rendering.IMaterial's
+// "shading pipeline contract" doc comment).
 uniform int uLightCount;
 uniform vec3 uLightDirectionWorld[MAX_LIGHTS]; // point *toward* each light, normalized
 uniform float uIlluminant[MAX_LIGHTS][BAND_COUNT]; // relative spectral power distribution, per light
-uniform float uReflectance[BAND_COUNT]; // unitless Lambertian albedo per band, [0, 1]
 uniform float uXBar[BAND_COUNT];
 uniform float uYBar[BAND_COUNT];
 uniform float uZBar[BAND_COUNT];
 uniform float uBandWidthNm;
+
+// This material family's own parameter -- uploaded by Rendering.LambertianMaterial's
+// BindUniforms, not the pass.
+uniform float uReflectance[BAND_COUNT]; // unitless Lambertian albedo per band, [0, 1]
 
 // Same per-band Lambertian formula as Rendering.SpectralLambertianShading.Shade:
 // outgoing radiance(lambda) = illuminant(lambda) * reflectance(lambda) / pi * cosTheta,
