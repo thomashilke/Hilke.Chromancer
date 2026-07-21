@@ -1,6 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/App/App.csproj" />
+    <Project Path="src/Spectral/Spectral.csproj" />
     <Project Path="src/XInput2Input/XInput2Input.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Spectral.Tests/Spectral.Tests.csproj" />
   </Folder>
 </Solution>

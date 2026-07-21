@@ -173,7 +173,7 @@ src/
 
 ## Implementation Checklist
 
-- [ ] **`Spectral` core.** `SpectralRange`/wavelength-bin sampling, unit
+- [x] **`Spectral` core.** `SpectralRange`/wavelength-bin sampling, unit
       types (`Radiance`, `Irradiance`, `RadiantFlux`, `SpectralDistribution`),
       CIE 1931 CMF tables resampled to the active bins + XYZ integration,
       complex IOR type with dielectric and conductor Fresnel equations.

@@ -52,11 +52,21 @@ once initialized.
 
 ## Key Directories
 
-- `src/App/` — the entire application; single project, flat file
-  layout (no sub-namespacing by folder).
-- `tests/` — present but **empty**; no test project exists yet.
-- `TestSDL.slnx` (repo root) — modern XML solution file referencing
-  `src/App/App.csproj` under a virtual `/src/` solution folder.
+- `src/App/` — the executable entry point (`Program.cs`) and top-level
+  orchestration only; the XInput2 input backend and the spectral core
+  live in their own referenced library projects (see below).
+- `src/XInput2Input/` — custom Linux/X11 XInput2 input backend
+  (`IInputContext`/`IMouse`/`IKeyboard` over raw `libX11`/`libXi`
+  P/Invoke).
+- `src/Spectral/` — physically-based spectral rendering core: unit
+  types (`Radiance`, `Irradiance`, `RadiantFlux`, `SpectralDistribution`),
+  wavelength sampling (`SpectralRange`), CIE 1931 color-matching
+  functions + XYZ integration, complex IOR, and Fresnel equations.
+  Namespace `Spectral`.
+- `tests/Spectral.Tests/` — xUnit tests for `src/Spectral`; the only
+  test project in the repo so far.
+- `TestSDL.slnx` (repo root) — modern XML solution file, `/src/` and
+  `/tests/` solution folders.
 
 ## Development Commands
 
@@ -67,6 +77,7 @@ repo.
 dotnet build TestSDL.slnx          # build the solution
 dotnet run --project src/App       # run the app (opens an SDL window; requires an X11 display)
 dotnet build src/App/App.csproj    # build just the App project directly
+dotnet test TestSDL.slnx           # run the test suite (currently: tests/Spectral.Tests)
 ```
 
 There is no lint/format command configured (no `.editorconfig`, no
@@ -112,19 +123,34 @@ analyzers/StyleCop referenced in `App.csproj`).
 
 - `src/App/Program.cs` — entry point (`Main`), window/event wiring,
   all `Console.WriteLine` demo output.
-- `src/App/XInput2InputContext.cs` — core input context: X11 display
-  setup, device enumeration, event selection, and the per-frame event
-  pump (`PollEvents`).
-- `src/App/Bindings.cs` — all native `libX11`/`libXi` P/Invoke
-  declarations.
-- `src/App/XInput2Mouse.cs`, `XInput2Keyboard.cs` — Silk.NET `IMouse`/
-  `IKeyboard` implementations backed by XInput2 device state.
-- `src/App/XEvent.cs`, `XGenericEventCookie.cs`, `XIDeviceEvent.cs`,
-  `XIDeviceInfo.cs`, `XIEventMask.cs` — native interop struct
-  definitions.
-- `src/App/XI.cs`, `XIEvent.cs`, `XIEventMaskHelpers.cs` — XInput2
-  constants and bitmask helpers.
-- `src/App/App.csproj` — project config (see below).
+- `src/XInput2Input/XInput2InputContext.cs` — core input context: X11
+  display setup, device enumeration, event selection, and the
+  per-frame event pump (`PollEvents`).
+- `src/XInput2Input/Bindings.cs` — all native `libX11`/`libXi`
+  P/Invoke declarations.
+- `src/XInput2Input/XInput2Mouse.cs`, `XInput2Keyboard.cs` — Silk.NET
+  `IMouse`/`IKeyboard` implementations backed by XInput2 device state.
+- `src/XInput2Input/XEvent.cs`, `XGenericEventCookie.cs`,
+  `XIDeviceEvent.cs`, `XIDeviceInfo.cs`, `XIEventMask.cs` — native
+  interop struct definitions.
+- `src/XInput2Input/XI.cs`, `XIEvent.cs`, `XIEventMaskHelpers.cs` —
+  XInput2 constants and bitmask helpers.
+- `src/Spectral/SpectralRange.cs`, `SpectralDistribution.cs` —
+  wavelength-bin sampling grid and the N-sample spectral vector type.
+- `src/Spectral/Radiance.cs`, `Irradiance.cs`, `RadiantFlux.cs` —
+  physically-tagged unit wrapper types (no cross-unit arithmetic).
+- `src/Spectral/CieObserver.cs`, `StandardIlluminants.cs`,
+  `ColorMatchingFunctions.cs`, `CieXyz.cs` — CIE 1931 CMF/D65 tables
+  and the sole radiance/irradiance → CIE XYZ integration path.
+- `src/Spectral/ComplexIor.cs`, `Fresnel.cs` — spectral complex
+  refractive index and dielectric/conductor Fresnel reflectance.
+- `src/Spectral/Blackbody.cs` — Planck's law / Wien's law /
+  Stefan-Boltzmann, from exact SI-2019 physical constants.
+- `tests/Spectral.Tests/` — xUnit tests validating the above against
+  known physical references (D65 white point, Brewster's angle, total
+  internal reflection, Stefan-Boltzmann law, ...).
+- `src/App/App.csproj`, `src/XInput2Input/XInput2Input.csproj`,
+  `src/Spectral/Spectral.csproj` — project configs (see below).
 - `TestSDL.slnx` — solution file.
 
 ## Runtime/Tooling Preferences
@@ -139,21 +165,29 @@ analyzers/StyleCop referenced in `App.csproj`).
   the XInput2 X extension via P/Invoke — will not run on Windows/macOS as-is,
   and requires a live X11 display (not Wayland-native) to actually open a
   window and receive events.
-- Dependencies are all `Silk.NET.*` 2.23.0 packages (`Silk.NET.Input`,
-  `Silk.NET.Input.Sdl`, `Silk.NET.OpenGL`, `Silk.NET.SDL`,
-  `Silk.NET.Windowing`, `Silk.NET.Windowing.Sdl`) — pulled via NuGet, no
-  vendored native SDL binaries in-repo.
+- App and XInput2Input depend on `Silk.NET.*` 2.23.0 packages
+  (`Silk.NET.Input`, `Silk.NET.Input.Sdl`, `Silk.NET.OpenGL`,
+  `Silk.NET.SDL`, `Silk.NET.Windowing`, `Silk.NET.Windowing.Sdl`) —
+  pulled via NuGet, no vendored native SDL binaries in-repo. `Spectral`
+  has no external package dependencies (BCL only: `System.Numerics`
+  for complex Fresnel math).
 
 ## Testing & QA
 
-**No automated tests or CI currently exist.** `tests/` is an empty
-directory, no test project is referenced from `TestSDL.slnx`, and
-`App.csproj` has zero test-framework package references (no xUnit/NUnit/
-MSTest). There is no `.github/workflows` or other CI config anywhere in the
-repo. Verification today is manual: build and run the app
-(`dotnet run --project src/App`) and confirm the SDL window opens and
-mouse/keyboard console output appears as devices are used. If adding real
-tests, you'll need to scaffold a new test project (e.g. via
-`dotnet new xunit`) and add it to `TestSDL.slnx` — there is no existing
-convention to follow yet.
+**xUnit**, via `tests/Spectral.Tests/` (the only test project so far;
+`src/App` and `src/XInput2Input` have no tests). Run the whole suite
+with `dotnet test TestSDL.slnx` or target the project directly:
+`dotnet test tests/Spectral.Tests/Spectral.Tests.csproj`. There is no
+`.github/workflows` or other CI config yet — tests run locally only.
+Tests validate against known physical references rather than golden
+values: e.g. CIE D65 integrates to its published xy chromaticity
+(0.3127, 0.3290), Fresnel reflectance matches closed-form results at
+normal incidence/Brewster's angle/total internal reflection, and
+Planck's law numerically integrates to the closed-form
+Stefan-Boltzmann law. Follow this pattern — a physically-grounded
+assertion, not just a recorded snapshot — for new `Spectral` tests.
+When adding a project's first test project, scaffold it with
+`dotnet new xunit` and wire it up with `dotnet sln add`/
+`dotnet add reference` per the Tool Selection & Strategy rules above,
+not by hand-editing `.csproj`/`.slnx`.
 </content>
