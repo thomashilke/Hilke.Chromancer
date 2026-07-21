@@ -307,27 +307,27 @@ Each step keeps the app buildable and runnable; verify with
 smoke test: sphere still renders, spins, hot-reload still works) after
 every step, not just at the end.
 
-1. **Add `Transform`.** New file, no callers yet. Unit test: known
+1. [x] **Add `Transform`.** New file, no callers yet. Unit test: known
    position/rotation/scale → expected `LocalToWorld` (compare against
    `Matrix4x4.CreateTranslation`/`CreateFromQuaternion`/`CreateScale`
-   composed by hand in the test, same style as existing math validation
-   tests).
-2. **Hoist `CreatePerspectiveGL` out of `SpectralShadingPass`** into a
+   composed by hand in the test, same style as existing math
+   validation tests).
+2. [x] **Hoist `CreatePerspectiveGL` out of `SpectralShadingPass`** into a
    shared `internal static class CameraMath` in `Rendering`. No behavior
    change — `SpectralShadingPass` calls the moved method instead of its
    own private copy. Existing tests must still pass unmodified.
-3. **Add `Camera`**, wrapping `Transform` + `ThinLensCamera` +
+3. [x] **Add `Camera`**, wrapping `Transform` + `ThinLensCamera` +
    FOV/near/far, using `CameraMath.CreatePerspectiveGL`. Not wired to any
    pass yet.
-4. **Add `Viewport`.** Trivial value type, no callers yet.
-5. **Add `LambertianMaterial`, `SceneEntity`, `DirectionalLight`, `Scene`.**
+4. [x] **Add `Viewport`.** Trivial value type, no callers yet.
+5. [x] **Add `LambertianMaterial`, `SceneEntity`, `DirectionalLight`, `Scene`.**
    Pure data types, no GL, no callers yet. Unit tests: constructing a
    `LambertianMaterial`/`Scene`, adding entities/lights, asserting the
    read-back
    lists — GL-free per the existing `Rendering.Tests` convention
    (`RenderPipelineTests`, `RenderPassContextTests` use no real `GL`
    instance either).
-6. **Refactor `SpectralShadingPass`** to take `(GL gl, Func<GLShaderProgram>
+6. [x] **Refactor `SpectralShadingPass`** to take `(GL gl, Func<GLShaderProgram>
    programProvider, RenderTarget target, Scene scene, Camera camera,
    ColorMatchingFunctions cmf)` instead of `(mesh, range, cmf, illuminant,
    reflectance, lightDirectionWorld)`. `Execute` loops `scene.Entities`,
@@ -346,7 +346,7 @@ every step, not just at the end.
    the light loop needs a max-light-count uniform array (bounded, e.g. 4
    lights, matching the prototype's "fixed N, not general" style used for
    spectral bands).
-7. **Refactor `SpectralResolvePass`** to take `Camera` instead of a bare
+7. [x] **Refactor `SpectralResolvePass`** to take `Camera` instead of a bare
    `ThinLensCamera` (`camera.Lens`), and a `Viewport` instead of always
    assuming the full framebuffer — `gl.Viewport(viewport.X, viewport.Y,
    viewport.Width, viewport.Height)` replacing
@@ -354,14 +354,14 @@ every step, not just at the end.
    aspect ratio computed from `viewport.Width/Height`, not
    `context.FramebufferWidth/Height`. `fieldOfViewYRadians` parameter
    dropped — reads `camera.FieldOfViewYRadians`.
-8. **Add `View`.** Owns a `RenderTarget` sized to its `Viewport`, owns the
+8. [x] **Add `View`.** Owns a `RenderTarget` sized to its `Viewport`, owns the
    two shader `Handle<GLShaderProgram>`s (constructed via an
    `AssetManager` + shader-directory path passed into its constructor,
    exactly the loading code currently inline in `Program.OnLoad`), and
    composes the refactored `SpectralShadingPass`/`SpectralResolvePass`
    internally. Implements `IRenderPass` so it drops straight into
    `RenderPipeline.AddPass`.
-9. **Rewrite `Program.cs`.** `OnLoad` becomes: build `Scene` (add the
+9. [ ] **Rewrite `Program.cs`.** `OnLoad` becomes: build `Scene` (add the
    sphere entity + the one directional light, same values as today),
    build `Camera` (same `ThinLensCamera` construction as today, plus a
    `Transform` placed at `(0, 0, 3)` looking at the origin — replacing the
@@ -375,7 +375,7 @@ every step, not just at the end.
    the max-radiance-to-luminance-1 mapping) stays in `Program.cs` — it's
    scene-authoring logic (depends on the specific light/reflectance
    chosen), not `View` machinery.
-10. **Update `Rendering.Tests`.** `RecordingPass`-style tests for `View`
+10. [ ] **Update `Rendering.Tests`.** `RecordingPass`-style tests for `View`
     itself need a real `GL` context and are out of scope for automated
     tests per the existing convention (`RenderHost`/`ClearScreenPass`/GL
     wrappers have none either — "Verify that code by actually running the
@@ -383,13 +383,13 @@ every step, not just at the end.
     `Camera.ViewMatrix`/`ProjectionMatrix` (given a fixed position/
     rotation/FOV/aspect, assert against hand-computed matrices), `Scene`
     entity/light list management.
-11. **Final smoke test.** `dotnet run --project src/App`: sphere renders
+11. [ ] **Final smoke test.** `dotnet run --project src/App`: sphere renders
     and spins identically to pre-refactor behavior; edit
     `assets/shaders/spectral_shading.glsl` on disk while running and
     confirm hot-reload still applies with no restart (proves `View`'s
     owned `Handle<GLShaderProgram>`/`DirectoryWatcher` wiring is
     equivalent to the code it replaced).
-12. **Cleanup.** Run `dotnet csharpier format` on every created/modified
+12. [ ] **Cleanup.** Run `dotnet csharpier format` on every created/modified
     file (per `AGENTS.md`). Remove any now-unused `using` directives in
     `Program.cs` (`Silk.NET.OpenGL` most likely, since `GL` no longer
     needs to be threaded through `Program.cs` by hand once `View` owns

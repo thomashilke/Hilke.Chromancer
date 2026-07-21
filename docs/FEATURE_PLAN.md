@@ -337,7 +337,7 @@ src/
       changes (no over- or under-blurring vs. the macroscopic baseline).
 - [ ] **Microscopic diffraction BRDF.** Kirchhoff/wave-optics scattering
       term as a pluggable `Materials` module; validate against an analytic
-      case (e.g. diffraction-grating peak angles from the grating equation,
+      case (e.g. diffraction-grating peak angles from the grating equation
       or a known thin-film interference color) before trusting it visually.
 - [ ] **Runtime parameter UI (Silk.NET ImGui).** Wire a Silk.NET ImGui
       overlay into the render loop as its own pass, backed by a live
