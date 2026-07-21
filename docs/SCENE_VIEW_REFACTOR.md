@@ -339,8 +339,10 @@ every step, not just at the end.
    not `Scene`'s — see the `Scene`/`View` design notes above) and is
    still validated against `scene.Range` like today. View/projection come
    from `camera.ViewMatrix()`/`camera.ProjectionMatrix(aspect)` instead of
-   the hardcoded `CreateLookAt`. Delete `FieldOfViewYRadians` const —
-   replaced by `camera.FieldOfViewYRadians`. Update the shading GLSL if
+   the hardcoded `CreateLookAt`. `FieldOfViewYRadians` const stays for now
+   — `SpectralResolvePass`'s `fieldOfViewYRadians` parameter still
+   defaults off it until step 7 refactors that pass to take a `Camera`
+   directly; deleted then, not here. Update the shading GLSL if
    the light loop needs a max-light-count uniform array (bounded, e.g. 4
    lights, matching the prototype's "fixed N, not general" style used for
    spectral bands).

@@ -39,10 +39,7 @@ public class XInput2InputContext : IInputContext
         unsafe
         {
             SelectXIEvents((IntPtr)info.Value.Info.X11.Window);
-            Bindings.XSelectInput(
-                _display,
-                (IntPtr)info.Value.Info.X11.Window,
-                1L << 35);
+            Bindings.XSelectInput(_display, (IntPtr)info.Value.Info.X11.Window, 1L << 35);
         }
     }
 
@@ -62,27 +59,26 @@ public class XInput2InputContext : IInputContext
             switch (device.use)
             {
                 case XI.XISlavePointer:
-                    {
-                        var mouse = new XInput2Mouse(device.deviceId, name);
+                {
+                    var mouse = new XInput2Mouse(device.deviceId, name);
 
-                        _mice.Add(mouse);
-                        _mouseById[device.deviceId] = mouse;
+                    _mice.Add(mouse);
+                    _mouseById[device.deviceId] = mouse;
 
-                        Console.WriteLine($"Pointer {name} ({device.deviceId})");
-                        break;
-                    }
-
+                    //Console.WriteLine($"Pointer {name} ({device.deviceId})");
+                    break;
+                }
 
                 case XI.XISlaveKeyboard:
-                    {
-                        var keyboard = new XInput2Keyboard(device.deviceId, name);
+                {
+                    var keyboard = new XInput2Keyboard(device.deviceId, name);
 
-                        _keyboards.Add(keyboard);
-                        _keyboardById[device.deviceId] = keyboard;
+                    _keyboards.Add(keyboard);
+                    _keyboardById[device.deviceId] = keyboard;
 
-                        Console.WriteLine($"Keyboard {name} ({device.deviceId})");
-                        break;
-                    }
+                    //Console.WriteLine($"Keyboard {name} ({device.deviceId})");
+                    break;
+                }
             }
         }
 
@@ -107,7 +103,15 @@ public class XInput2InputContext : IInputContext
         int eventBase;
         int errorBase;
 
-        if (Bindings.XQueryExtension(_display, "XInputExtension", out _xiOpcode, out eventBase, out errorBase) == 0)
+        if (
+            Bindings.XQueryExtension(
+                _display,
+                "XInputExtension",
+                out _xiOpcode,
+                out eventBase,
+                out errorBase
+            ) == 0
+        )
         {
             throw new Exception();
         }
@@ -135,7 +139,7 @@ public class XInput2InputContext : IInputContext
             {
                 deviceId = XI.XIAllDevices,
                 maskLength = mask.Length,
-                mask = maskHandle.AddrOfPinnedObject()
+                mask = maskHandle.AddrOfPinnedObject(),
             };
 
             Bindings.XISelectEvents(_display, window, ref m, 1);
@@ -144,7 +148,6 @@ public class XInput2InputContext : IInputContext
         {
             maskHandle.Free();
         }
-
     }
 
     public void PollEvents()
@@ -186,30 +189,30 @@ public class XInput2InputContext : IInputContext
             case XIEvent.XI_TouchBegin:
             case XIEvent.XI_TouchUpdate:
             case XIEvent.XI_TouchEnd:
+            {
+                var devEvent = (XIDeviceEvent*)xcookie.data;
+                int sourceId = devEvent->sourceId;
+
+                if (_mouseById.TryGetValue(sourceId, out var mouse))
                 {
-                    var devEvent = (XIDeviceEvent*)xcookie.data;
-                    int sourceId = devEvent->sourceId;
-
-                    if (_mouseById.TryGetValue(sourceId, out var mouse))
-                    {
-                        HandleMouseEvent(mouse, devEvent);
-                    }
-
-                    break;
+                    HandleMouseEvent(mouse, devEvent);
                 }
+
+                break;
+            }
             case XIEvent.XI_KeyPress:
             case XIEvent.XI_KeyRelease:
+            {
+                var devEvent = (XIDeviceEvent*)xcookie.data;
+                int sourceId = devEvent->sourceId;
+
+                if (_keyboardById.TryGetValue(sourceId, out var keyboard))
                 {
-                    var devEvent = (XIDeviceEvent*)xcookie.data;
-                    int sourceId = devEvent->sourceId;
-
-                    if (_keyboardById.TryGetValue(sourceId, out var keyboard))
-                    {
-                        HandleKeyboardEvent(keyboard, devEvent);
-                    }
-
-                    break;
+                    HandleKeyboardEvent(keyboard, devEvent);
                 }
+
+                break;
+            }
         }
     }
 

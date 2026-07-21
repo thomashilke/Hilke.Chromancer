@@ -43,12 +43,11 @@ public class Program
         _spectralShadingHandle?.Value.Dispose();
         _spectralResolveHandle?.Value.Dispose();
         _renderHost.Dispose();
-        Console.WriteLine("Hello");
     }
 
     private static void OnScroll(IMouse mouse, ScrollWheel scrollWheel)
     {
-        Console.WriteLine($"mouse {mouse.Index} scroll {scrollWheel.X}, {scrollWheel.Y}");
+        //Console.WriteLine($"mouse {mouse.Index} scroll {scrollWheel.X}, {scrollWheel.Y}");
     }
 
     private static void OnLoad()
@@ -66,6 +65,15 @@ public class Program
         var cmf = CieObserver.Resample(range);
         var illuminant = StandardIlluminants.D65(range);
         var reflectance = SpectralDistribution.Constant(range, 0.6);
+
+        var lens = new ThinLensCamera(
+            focalLengthMm: 50.0,
+            fNumber: 2.8,
+            dispersion: SellmeierGlass.NBk7,
+            sensorSensitivity: 1.0
+        );
+        var sceneCamera = new Camera(lens);
+        sceneCamera.Transform.Position = new Vector3(0f, 0f, 3f);
 
         var (sphereVertices, sphereIndices) = SphereMeshGenerator.Create();
         var sphereMesh = new GLMesh(gl, sphereVertices, sphereIndices);
@@ -101,30 +109,31 @@ public class Program
         var maxRadianceXyz = SpectralLambertianShading.Shade(illuminant, reflectance, 1.0, cmf);
         var exposure = maxRadianceXyz.Y > 0.0 ? (float)(1.0 / maxRadianceXyz.Y) : 1f;
 
+        var scene = new Scene(range);
+        scene.Entities.Add(new SceneEntity(sphereMesh, new LambertianMaterial(reflectance)));
+        scene.Lights.Add(
+            new DirectionalLight
+            {
+                DirectionWorld = new Vector3(0.4f, 0.6f, 1f),
+                Illuminant = illuminant,
+            }
+        );
+
         _renderHost.Pipeline.AddPass(
             new SpectralShadingPass(
                 gl,
                 () => _spectralShadingHandle!.Value,
-                sphereMesh,
                 spectralTarget,
-                range,
-                cmf,
-                illuminant,
-                reflectance,
-                new Vector3(0.4f, 0.6f, 1f)
+                scene,
+                sceneCamera,
+                cmf
             )
-        );
-        var camera = new ThinLensCamera(
-            focalLengthMm: 50.0,
-            fNumber: 2.8,
-            dispersion: SellmeierGlass.NBk7,
-            sensorSensitivity: 1.0
         );
         _renderHost.Pipeline.AddPass(
             new SpectralResolvePass(
                 gl,
                 () => _spectralResolveHandle!.Value,
-                camera,
+                lens,
                 exposure: exposure,
                 toneMapper: ToneMapOperator.Aces
             )
@@ -143,13 +152,13 @@ public class Program
             dev.MouseDown += OnMouseDown;
             dev.MouseMove += OnMouseMove;
 
-            Console.WriteLine(dev.Name);
+            //Console.WriteLine(dev.Name);
         }
 
         foreach (var dev in _input.Keyboards)
         {
             dev.KeyDown += OnKeyDown;
-            Console.WriteLine(dev.Name);
+            //Console.WriteLine(dev.Name);
         }
     }
 
@@ -170,16 +179,16 @@ public class Program
 
     private static void OnMouseMove(IMouse mouse, Vector2 vector)
     {
-        Console.WriteLine($"Mouse {mouse.Name} moved to {mouse.Position.X}, {mouse.Position.Y}");
+        //Console.WriteLine($"Mouse {mouse.Name} moved to {mouse.Position.X}, {mouse.Position.Y}");
     }
 
     private static void OnMouseDown(IMouse mouse, MouseButton button)
     {
-        Console.WriteLine($"Mouse {mouse.Name} down at {mouse.Position.X}, {mouse.Position.Y}");
+        //Console.WriteLine($"Mouse {mouse.Name} down at {mouse.Position.X}, {mouse.Position.Y}");
     }
 
     private static void OnKeyDown(IKeyboard keyboard, Key key, int arg3)
     {
-        Console.WriteLine($"Key down: {key}, {arg3}");
+        //Console.WriteLine($"Key down: {key}, {arg3}");
     }
 }

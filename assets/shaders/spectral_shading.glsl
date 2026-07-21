@@ -23,12 +23,17 @@ void main() {
 // SpectralShadingPass uploads exactly this many samples per array below.
 #define BAND_COUNT 32
 
+// Must match Rendering.SpectralShadingPass.MaxLights -- extra Scene.Lights beyond this
+// bound are silently dropped by the pass, same "fixed N, not general" style as BAND_COUNT.
+#define MAX_LIGHTS 4
+
 in vec3 vWorldNormal;
 
 out vec4 FragXyz;
 
-uniform vec3 uLightDirectionWorld; // points *toward* the light, normalized
-uniform float uIlluminant[BAND_COUNT]; // relative spectral power distribution
+uniform int uLightCount;
+uniform vec3 uLightDirectionWorld[MAX_LIGHTS]; // point *toward* each light, normalized
+uniform float uIlluminant[MAX_LIGHTS][BAND_COUNT]; // relative spectral power distribution, per light
 uniform float uReflectance[BAND_COUNT]; // unitless Lambertian albedo per band, [0, 1]
 uniform float uXBar[BAND_COUNT];
 uniform float uYBar[BAND_COUNT];
@@ -37,20 +42,26 @@ uniform float uBandWidthNm;
 
 // Same per-band Lambertian formula as Rendering.SpectralLambertianShading.Shade:
 // outgoing radiance(lambda) = illuminant(lambda) * reflectance(lambda) / pi * cosTheta,
-// rectangular-quadrature integrated against the CIE 1931 color-matching functions -> XYZ.
+// rectangular-quadrature integrated against the CIE 1931 color-matching functions -> XYZ,
+// summed over every light (outer loop) then every band (inner loop) -- same pattern, one
+// level up.
 void main() {
     vec3 n = normalize(vWorldNormal);
-    float cosTheta = max(dot(n, uLightDirectionWorld), 0.0);
-    float lambertianFactor = cosTheta / 3.14159265358979323846;
 
     float x = 0.0;
     float y = 0.0;
     float z = 0.0;
-    for (int i = 0; i < BAND_COUNT; ++i) {
-        float radiance = uIlluminant[i] * uReflectance[i] * lambertianFactor;
-        x += radiance * uXBar[i];
-        y += radiance * uYBar[i];
-        z += radiance * uZBar[i];
+    int lightCount = min(uLightCount, MAX_LIGHTS);
+    for (int lightIndex = 0; lightIndex < lightCount; ++lightIndex) {
+        float cosTheta = max(dot(n, uLightDirectionWorld[lightIndex]), 0.0);
+        float lambertianFactor = cosTheta / 3.14159265358979323846;
+
+        for (int band = 0; band < BAND_COUNT; ++band) {
+            float radiance = uIlluminant[lightIndex][band] * uReflectance[band] * lambertianFactor;
+            x += radiance * uXBar[band];
+            y += radiance * uYBar[band];
+            z += radiance * uZBar[band];
+        }
     }
 
     FragXyz = vec4(x * uBandWidthNm, y * uBandWidthNm, z * uBandWidthNm, 1.0);
