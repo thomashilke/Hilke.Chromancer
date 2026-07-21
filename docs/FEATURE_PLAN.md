@@ -137,6 +137,28 @@ flowchart TB
   accumulates CIE XYZ per pixel (no per-band framebuffers/blending in the
   first cut). A resolve pass applies exposure, XYZ→linear-sRGB, and the
   display OETF — the only place values become "colors."
+- **Render targets.** `GLFramebuffer` (RAII FBO wrapper, same style as the
+  existing `GLBuffer`/`GLTexture`/`GLShaderProgram`) supports multiple color
+  attachments per pass (MRT) via `AttachColor(index, texture)` +
+  `glDrawBuffers`, plus an optional depth/stencil attachment; validates
+  `glCheckFramebufferStatus` and throws on incomplete rather than silently
+  producing a broken target. `RenderTarget` bundles a `GLFramebuffer` with the
+  `GLTexture`s it owns — a pass that needs off-screen output constructs and
+  disposes its own, per the existing "a pass owns its resources" rule.
+  Scene-referred float data (accumulated CIE XYZ) lives in float targets
+  (`Rgba16f`/`Rgb32f`); only the terminal resolve pass touches the
+  fixed-format default framebuffer.
+- **Handing a pass's output to a later pass** reuses `RenderPassContext`'s
+  existing `SetOutput<T>`/`GetInput<T>` bag — a pass publishes a `GLTexture`
+  under a string key after rendering into its `RenderTarget`; a later pass in
+  the same ordered list reads it, binds it to a texture unit, and samples it.
+  Pipeline order *is* the dependency graph; `GetInput` throws naming the
+  missing key if a pass runs before whatever publishes what it needs.
+- **Resize.** `IRenderPass` gets a `Resize(int width, int height)` member
+  (default no-op) that `RenderPipeline` forwards from
+  `RenderHost.OnFramebufferResize`, so passes owning window-sized
+  `RenderTarget`s can reallocate at the new size; screen-only passes (like
+  `ClearScreenPass`) ignore it.
 
 ### Materials (`src/Materials`)
 
@@ -185,10 +207,13 @@ src/
       interface. Wire up a throwaway text-file importer end-to-end first to
       prove the watch → debounce → reload → notify path works before any GPU
       resource is involved.
-- [ ] **`Rendering` bootstrap.** Move window/GL-context setup out of
-      `Program.cs` into `Rendering`; GPU resource wrappers (buffer, texture,
-      shader program) with deterministic disposal; empty ordered pass list
-      that clears the screen.
+- [x] **`Rendering` bootstrap.** Move window/GL-context setup out of
+      `Program.cs` into `Rendering`; GPU resource wrappers (buffer,
+      texture, shader program) with deterministic disposal; empty
+      ordered pass list that clears the screen. The renderer
+      infrastructure should be architected as a list/DAG of passes, so
+      that each pass handle its own resources and depends on data
+      provided by previous passes.
 - [ ] **Shader hot-reload.** GLSL importer/compiler in `Assets`, wired
       through the watcher into `Rendering`; recompile-on-change with
       fallback-to-last-good-binary and visible compiler-error reporting.

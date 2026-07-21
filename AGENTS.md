@@ -29,33 +29,41 @@ through Silk's bindings.
 
 ```
 Program.cs (Main)
-  → registers SDL windowing + SDL input platforms (Silk.NET.Windowing.Sdl / Silk.NET.Input.Sdl)
-  → creates an IWindow (800x600)
-  → OnLoad: builds XInput2InputContext(window)
+  → registers SDL input platform (Silk.NET.Input.Sdl)
+  → builds a RenderPipeline([ClearScreenPass])
+  → RenderHost(options, pipeline)     (src/Rendering)
+       → registers/uses SDL windowing platform, creates the IWindow (800x600)
+       → Window.Load  → creates the GL context (Window.CreateOpenGL()) → fires RenderHost.Loaded
+       → Window.Render → builds a RenderPassContext(gl, width, height, dt) → Pipeline.Execute(context)
+  → RenderHost.Loaded: OnLoad builds XInput2InputContext(renderHost.Window)
        → InitializeXInput2()        (XIQueryVersion — verify XInput2 extension present)
        → InitializeXInputExtension() (XQueryExtension "XInputExtension" — resolve opcode)
        → EnumerateDevices()          (XIQueryDevice → wraps each device in XInput2Mouse / XInput2Keyboard)
        → SelectEvents / SelectXIEvents (XISelectInput / XISelectEvents on the window's native X11 handle)
   → subscribes to _input.Mice[*].Scroll/MouseDown/MouseMove and _input.Keyboards[*].KeyDown
-  → _window.Update += _input.PollEvents   (drains the X11 event queue every frame)
+  → renderHost.Window.Update += _input.PollEvents   (drains the X11 event queue every frame)
        → XPending/XNextEvent → filter XInput2 generic events (XGenericEventCookie)
        → XGetEventData → unsafe cast payload to XIDeviceEvent*
        → HandleMouseEvent / HandleKeyboardEvent → raise Silk.NET IMouse/IKeyboard events
        → handlers in Program.cs print to Console
+  → renderHost.Run() blocks until the window closes, then renderHost.Dispose()
 ```
 
 Key point: `XInput2InputContext` implements Silk.NET's `IInputContext`
 (`IMouse`/`IKeyboard`), so the app-facing API looks like a normal
 Silk.NET input backend even though every event is pumped by hand from
 raw Xlib/XInput2 calls, bypassing SDL's own input handling entirely
-once initialized.
+once initialized. `RenderHost` is the only thing that touches window
+creation/GL context creation — `Program.cs` never calls
+`Window.Create`/`window.CreateOpenGL()` directly, and no other project
+depends on `Silk.NET.OpenGL` except `Rendering`.
 
 ## Key Directories
 
 - `src/App/` — the executable entry point (`Program.cs`) and top-level
-  orchestration only; the XInput2 input backend, spectral core, and
-  asset system each live in their own referenced library project (see
-  below).
+  orchestration only; the XInput2 input backend, spectral core, asset
+  system, and rendering core each live in their own referenced
+  library project (see below).
 - `src/XInput2Input/` — custom Linux/X11 XInput2 input backend
   (`IInputContext`/`IMouse`/`IKeyboard` over raw `libX11`/`libXi`
   P/Invoke).
@@ -69,8 +77,15 @@ once initialized.
   `IAssetImporter<T>`, a real `DirectoryWatcher` over
   `FileSystemWatcher`, and a trivial `TextAssetImporter` proving the
   pipeline end-to-end. Namespace `Assets`.
-- `tests/Spectral.Tests/`, `tests/Assets.Tests/` — xUnit test
-  projects, one per library, mirroring the `src/` project they cover.
+- `src/Rendering/` — rendering bootstrap: `RenderHost` (window + GL
+  context ownership, replaces what used to be inline in `Program.cs`),
+  `RenderPipeline`/`IRenderPass`/`RenderPassContext` (ordered pass
+  list with inter-pass data handoff, no render-graph scheduler), and
+  GL resource wrappers (`GLBuffer`, `GLTexture`, `GLShaderProgram`)
+  with deterministic `IDisposable` cleanup. Namespace `Rendering`.
+- `tests/Spectral.Tests/`, `tests/Assets.Tests/`, `tests/Rendering.Tests/`
+  — xUnit test projects, one per library, mirroring the `src/` project
+  they cover.
 - `TestSDL.slnx` (repo root) — modern XML solution file, `/src/` and
   `/tests/` solution folders.
 
@@ -83,7 +98,7 @@ repo.
 dotnet build TestSDL.slnx          # build the solution
 dotnet run --project src/App       # run the app (opens an SDL window; requires an X11 display)
 dotnet build src/App/App.csproj    # build just the App project directly
-dotnet test TestSDL.slnx           # run the test suite (Spectral.Tests, Assets.Tests)
+dotnet test TestSDL.slnx           # run the test suite (Spectral.Tests, Assets.Tests, Rendering.Tests)
 ```
 
 There is no lint/format command configured (no `.editorconfig`, no
@@ -95,7 +110,7 @@ analyzers/StyleCop referenced in `App.csproj`).
 - **PascalCase** for types/methods/public members; `_camelCase` for
   private fields (e.g. `_xiOpcode`, `_mouseById`), matching standard
   C# style.
-- **P/Invoke boundary is centralized** in `src/App/Bindings.cs` — all
+- **P/Invoke boundary is centralized** in `src/XInput2Input/Bindings.cs` — all
   `[DllImport("libX11")]` / `[DllImport("libXi")]` externs live there
   only.  Add new native calls to this file, not ad hoc in other
   classes.
@@ -127,8 +142,10 @@ analyzers/StyleCop referenced in `App.csproj`).
 
 ## Important Files
 
-- `src/App/Program.cs` — entry point (`Main`), window/event wiring,
-  all `Console.WriteLine` demo output.
+- `src/App/Program.cs` — entry point (`Main`), assembles the
+  `RenderPipeline` and `RenderHost`, wires input/event handlers, all
+  `Console.WriteLine` demo output. No longer touches `Window.Create`
+  or GL context creation directly — that's `Rendering`'s job.
 - `src/XInput2Input/XInput2InputContext.cs` — core input context: X11
   display setup, device enumeration, event selection, and the
   per-frame event pump (`PollEvents`).
@@ -164,15 +181,30 @@ analyzers/StyleCop referenced in `App.csproj`).
   the only piece of the asset pipeline that touches the filesystem.
 - `src/Assets/TextAssetImporter.cs` — trivial importer proving the
   watch → debounce → reload → notify pipeline end-to-end.
+- `src/Rendering/RenderHost.cs` — owns `Window.Create`/`window.CreateOpenGL()`
+  and drives `RenderPipeline.Execute` once per frame; exposes `Window`
+  and `Gl` for other subsystems (e.g. `XInput2InputContext`) built on top.
+- `src/Rendering/RenderPipeline.cs`, `IRenderPass.cs`, `RenderPassContext.cs`
+  — ordered pass list, the per-pass contract, and the per-frame
+  context (GL instance, framebuffer size, named output bag for
+  inter-pass data handoff).
+- `src/Rendering/ClearScreenPass.cs` — the sole pass in the default
+  pipeline: clears color+depth to a fixed color, owns no GPU resources.
+- `src/Rendering/GLBuffer.cs`, `GLTexture.cs`, `GLShaderProgram.cs` —
+  RAII wrappers over GL buffer/texture/shader-program objects;
+  deterministic `Dispose()` deletes the underlying GL name.
 - `tests/Spectral.Tests/` — xUnit tests validating the above against
   known physical references (D65 white point, Brewster's angle, total
   internal reflection, Stefan-Boltzmann law, ...).
 - `tests/Assets.Tests/` — xUnit tests for `src/Assets`: deterministic
   fake-clock/fake-importer tests for the debounce/reload logic, plus
   a real-`FileSystemWatcher`-on-a-real-temp-dir end-to-end test.
+- `tests/Rendering.Tests/` — xUnit tests for `src/Rendering`'s GL-free
+  logic: `RenderPipeline` execution/disposal order, `RenderPassContext`
+  inter-pass output/input handoff.
 - `src/App/App.csproj`, `src/XInput2Input/XInput2Input.csproj`,
-  `src/Spectral/Spectral.csproj`, `src/Assets/Assets.csproj` —
-  project configs (see below).
+  `src/Spectral/Spectral.csproj`, `src/Assets/Assets.csproj`,
+  `src/Rendering/Rendering.csproj` — project configs (see below).
 - `TestSDL.slnx` — solution file.
 
 ## Runtime/Tooling Preferences
@@ -187,20 +219,23 @@ analyzers/StyleCop referenced in `App.csproj`).
   the XInput2 X extension via P/Invoke — will not run on Windows/macOS as-is,
   and requires a live X11 display (not Wayland-native) to actually open a
   window and receive events.
-- App and XInput2Input depend on `Silk.NET.*` 2.23.0 packages
-  (`Silk.NET.Input`, `Silk.NET.Input.Sdl`, `Silk.NET.OpenGL`,
-  `Silk.NET.SDL`, `Silk.NET.Windowing`, `Silk.NET.Windowing.Sdl`) —
-  pulled via NuGet, no vendored native SDL binaries in-repo. `Spectral`
-  and `Assets` have no external package dependencies beyond BCL
-  (`System.Numerics` for complex Fresnel math; `System.IO.FileSystemWatcher`
-  for asset hot-reload).
+- `App` depends on `Silk.NET.Input`, `Silk.NET.Input.Sdl`, `Silk.NET.SDL`,
+  and `Silk.NET.Windowing` (for `WindowOptions`) — it no longer
+  references `Silk.NET.OpenGL` or `Silk.NET.Windowing.Sdl` directly;
+  those moved to `Rendering` along with window/GL-context ownership.
+  `Rendering` depends on `Silk.NET.OpenGL`, `Silk.NET.Windowing`, and
+  `Silk.NET.Windowing.Sdl`. All at 2.23.0, pulled via NuGet, no
+  vendored native SDL binaries in-repo. `Spectral` and `Assets` have
+  no external package dependencies beyond BCL (`System.Numerics` for
+  complex Fresnel math; `System.IO.FileSystemWatcher` for asset
+  hot-reload).
 
 ## Testing & QA
 
-**xUnit**, via `tests/Spectral.Tests/` and `tests/Assets.Tests/` (the
-only two test projects so far; `src/App` and `src/XInput2Input` have
-no tests). Run the whole suite with `dotnet test TestSDL.slnx`, or
-target a project directly, e.g.
+**xUnit**, via `tests/Spectral.Tests/`, `tests/Assets.Tests/`, and
+`tests/Rendering.Tests/` (the only three test projects so far;
+`src/App` and `src/XInput2Input` have no tests). Run the whole suite
+with `dotnet test TestSDL.slnx`, or target a project directly, e.g.
 `dotnet test tests/Spectral.Tests/Spectral.Tests.csproj`. There is no
 `.github/workflows` or other CI config yet — tests run locally only.
 
@@ -222,6 +257,22 @@ to prove the actual OS-level watch path also works. Keep new
 hot-reload tests on this same split — deterministic logic tests plus
 one bounded real-filesystem smoke test — rather than asserting timing
 precisely against a real watcher.
+
+`Rendering` tests stay GL-free by construction: `RenderPipeline`/
+`RenderPassContext` tests use a `RecordingPass` test double and never
+construct a real `Silk.NET.OpenGL.GL` instance (a `RenderPassContext`
+can legally hold `Gl = null!` as long as nothing in the test touches
+it), so they run everywhere with no display or GPU required. Code that
+*does* need a real GL context (`RenderHost`, `ClearScreenPass`, the
+`GLBuffer`/`GLTexture`/`GLShaderProgram` wrappers) has no automated
+test — `Silk.NET.OpenGL`'s `GL` is a concrete class wrapping native
+function pointers, not mockable, and a real context needs a live X11
+display. Verify that code by actually running the app
+(`dotnet run --project src/App`) against a real `DISPLAY` and
+inspecting the result (e.g. `import -window <id> shot.png` +
+`convert shot.png -format "%[pixel:p{x,y}]" info:` to confirm a
+specific pixel matches the configured clear color) rather than adding
+it to the automated suite.
 
 When adding a project's first test project, scaffold it with
 `dotnet new xunit` and wire it up with `dotnet sln add`/

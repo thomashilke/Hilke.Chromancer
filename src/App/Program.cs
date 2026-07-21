@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Numerics;
+using Rendering;
 using Silk.NET.Input;
 using Silk.NET.Maths;
 using Silk.NET.Windowing;
@@ -7,29 +8,29 @@ using XInput2Input;
 
 public class Program
 {
-    private static IWindow? _window;
+    private static RenderHost? _renderHost;
     private static XInput2InputContext? _input;
 
     public static void Main(string[] args)
     {
-        Silk.NET.Windowing.Sdl.SdlWindowing.RegisterPlatform();
-        Silk.NET.Windowing.Sdl.SdlWindowing.Use();
         Silk.NET.Input.Sdl.SdlInput.RegisterPlatform();
         Silk.NET.Input.Sdl.SdlInput.Use();
 
         var options = WindowOptions.Default with
         {
             Size = new Vector2D<int>(800, 600),
-            Title = "My first Silk.NET applicatione"
+            Title = "My first Silk.NET applicatione",
         };
 
-        _window = Window.Create(options);
+        var pipeline = new RenderPipeline(
+            new IRenderPass[] { new ClearScreenPass(new Vector4(0.1f, 0.1f, 0.15f, 1f)) }
+        );
 
-        _window.Load += OnLoad;
-        _window.Render += OnRender;
-        _window.Update += OnUpdate;
+        _renderHost = new RenderHost(options, pipeline);
+        _renderHost.Loaded += OnLoad;
 
-        _window.Run();
+        _renderHost.Run();
+        _renderHost.Dispose();
         Console.WriteLine("Hello");
     }
 
@@ -38,12 +39,11 @@ public class Program
         Console.WriteLine($"mouse {mouse.Index} scroll {scrollWheel.X}, {scrollWheel.Y}");
     }
 
-    private unsafe static void OnLoad()
+    private static void OnLoad()
     {
-        _input = new XInput2InputContext(_window!);
+        _input = new XInput2InputContext(_renderHost!.Window);
 
-
-        _window!.Update += (double _) => _input.PollEvents();
+        _renderHost.Window.Update += (double _) => _input.PollEvents();
 
         foreach (var dev in _input.Mice)
         {
@@ -74,15 +74,5 @@ public class Program
     private static void OnKeyDown(IKeyboard keyboard, Key key, int arg3)
     {
         Console.WriteLine($"Key down: {key}, {arg3}");
-    }
-
-    private static void OnUpdate(double deltaTime)
-    {
-
-    }
-
-    private static void OnRender(double deltaTime)
-    {
-
     }
 }
