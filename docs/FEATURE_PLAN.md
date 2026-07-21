@@ -160,6 +160,24 @@ flowchart TB
   `RenderTarget`s can reallocate at the new size; screen-only passes (like
   `ClearScreenPass`) ignore it.
 
+### Geometry
+Geometry meshes are typically indexed, and can have more or less any
+vertex format, with at least space coordinates. Typical vertex
+attributes includes:
+- normal vector,
+- uv coordinates,
+- vertex albedo,
+- tangent frame, either to define the local coordinate system for the
+  normal vector, but also used to define the main direction of an
+  anisotropic effect.
+- any kind of (2D) tangent vector, typically defined in the local
+  tangent frame.
+
+Some of these attributes may also be specified by texture mapping, so
+the most important aspect is the ability to have access to these
+interpolated values in the fragment shader, either by interpolating
+from vertex data, or evaluating texture maps.
+
 ### Materials (`src/Materials`)
 
 Three pluggable BRDF layers, selectable per-surface at runtime so they can
@@ -214,15 +232,15 @@ src/
       infrastructure should be architected as a list/DAG of passes, so
       that each pass handle its own resources and depends on data
       provided by previous passes.
-- [ ] **Shader hot-reload.** GLSL importer/compiler in `Assets`, wired
+- [x] **Shader hot-reload.** GLSL importer/compiler in `Assets`, wired
       through the watcher into `Rendering`; recompile-on-change with
       fallback-to-last-good-binary and visible compiler-error reporting.
       Verify by editing a shader on disk while the app runs and seeing the
       change apply with no restart.
-- [ ] **Texture + mesh hot-reload.** Image importer with RGB→spectral
+- [x] **Texture + mesh hot-reload.** Image importer with RGB→spectral
       reflectance upsampling (Jakob–Hanika); mesh importer (pick one format,
       e.g. glTF) — both routed through the same watch/reload pipeline as
-      shaders.
+      shaders. Use Silk.NET.Assimp for importing meshes.
 - [ ] **Spectral shading pipeline skeleton.** Per-pixel N-band wavelength
       loop producing CIE XYZ; resolve pass (exposure → linear sRGB → OETF).
       Validate on a single Lambertian sphere under a known illuminant:
