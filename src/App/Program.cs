@@ -7,6 +7,7 @@ using Silk.NET.Input;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
 using Silk.NET.Windowing;
+using Spectral;
 using XInput2Input;
 
 public class Program
@@ -15,7 +16,8 @@ public class Program
     private static XInput2InputContext? _input;
     private static AssetManager? _assets;
     private static DirectoryWatcher? _shaderWatcher;
-    private static Handle<GLShaderProgram>? _shaderHandle;
+    private static Handle<GLShaderProgram>? _spectralShadingHandle;
+    private static Handle<GLShaderProgram>? _spectralResolveHandle;
 
     public static void Main(string[] args)
     {
@@ -38,7 +40,8 @@ public class Program
         _renderHost.Run();
 
         _shaderWatcher?.Dispose();
-        _shaderHandle?.Value.Dispose();
+        _spectralShadingHandle?.Value.Dispose();
+        _spectralResolveHandle?.Value.Dispose();
         _renderHost.Dispose();
         Console.WriteLine("Hello");
     }
@@ -58,22 +61,62 @@ public class Program
             Console.WriteLine($"[hot-reload] FAILED to reload {path}:\n{ex.Message}");
 
         var shadersDir = Path.Combine(FindRepoRoot(), "assets", "shaders");
-        var shaderPath = Path.Combine(shadersDir, "fullscreen.glsl");
-        _shaderHandle = _assets.Load(shaderPath, new ShaderAssetImporter(gl));
 
-        // The handle only carries the *current* program; the previous one isn't disposed
-        // automatically on swap (Assets has no GL knowledge), so track and dispose it here,
-        // where the GL context this program belongs to is actually known.
-        var previousProgram = _shaderHandle.Value;
-        _shaderHandle.Reloaded += program =>
+        var range = SpectralRange.Default;
+        var cmf = CieObserver.Resample(range);
+        var illuminant = StandardIlluminants.D65(range);
+        var reflectance = SpectralDistribution.Constant(range, 0.6);
+
+        var (sphereVertices, sphereIndices) = SphereMeshGenerator.Create();
+        var sphereMesh = new GLMesh(gl, sphereVertices, sphereIndices);
+        var spectralTarget = new RenderTarget(
+            gl,
+            _renderHost.Window.FramebufferSize.X,
+            _renderHost.Window.FramebufferSize.Y
+        );
+
+        var shadingShaderPath = Path.Combine(shadersDir, "spectral_shading.glsl");
+        _spectralShadingHandle = _assets.Load(shadingShaderPath, new ShaderAssetImporter(gl));
+        var previousShadingProgram = _spectralShadingHandle.Value;
+        _spectralShadingHandle.Reloaded += program =>
         {
-            previousProgram.Dispose();
-            previousProgram = program;
+            previousShadingProgram.Dispose();
+            previousShadingProgram = program;
+        };
+
+        var resolveShaderPath = Path.Combine(shadersDir, "spectral_resolve.glsl");
+        _spectralResolveHandle = _assets.Load(resolveShaderPath, new ShaderAssetImporter(gl));
+        var previousResolveProgram = _spectralResolveHandle.Value;
+        _spectralResolveHandle.Reloaded += program =>
+        {
+            previousResolveProgram.Dispose();
+            previousResolveProgram = program;
         };
 
         _shaderWatcher = new DirectoryWatcher(_assets, shadersDir);
-        _renderHost.Pipeline.AddPass(new ShaderTrianglePass(gl, () => _shaderHandle!.Value));
 
+        // Auto-exposure: pick the exposure that maps the sphere's brightest possible point
+        // (cosTheta = 1, facing the light head-on) to luminance 1 -- reuses the exact same
+        // per-band Lambertian formula the fragment shader evaluates per pixel.
+        var maxRadianceXyz = SpectralLambertianShading.Shade(illuminant, reflectance, 1.0, cmf);
+        var exposure = maxRadianceXyz.Y > 0.0 ? (float)(1.0 / maxRadianceXyz.Y) : 1f;
+
+        _renderHost.Pipeline.AddPass(
+            new SpectralShadingPass(
+                gl,
+                () => _spectralShadingHandle!.Value,
+                sphereMesh,
+                spectralTarget,
+                range,
+                cmf,
+                illuminant,
+                reflectance,
+                new Vector3(0.4f, 0.6f, 1f)
+            )
+        );
+        _renderHost.Pipeline.AddPass(
+            new SpectralResolvePass(gl, () => _spectralResolveHandle!.Value, exposure: exposure)
+        );
         _input = new XInput2InputContext(_renderHost!.Window);
 
         _renderHost.Window.Update += (double _) =>

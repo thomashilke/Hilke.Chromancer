@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using Silk.NET.OpenGL;
 
 namespace Rendering;
@@ -86,6 +87,80 @@ public sealed class GLShaderProgram : IDisposable
     {
         ThrowIfDisposed();
         _gl.UseProgram(_handle);
+    }
+
+    /// <summary>Looks up a uniform's location by name. Returns -1 (silently, matching GL's
+    /// own convention) if the currently linked program has no active uniform of that name
+    /// — e.g. the compiler optimized it out because nothing in the shader reads it.</summary>
+    public int GetUniformLocation(string name)
+    {
+        ThrowIfDisposed();
+        return _gl.GetUniformLocation(_handle, name);
+    }
+
+    public void SetUniform(string name, int value)
+    {
+        ThrowIfDisposed();
+        _gl.Uniform1(GetUniformLocation(name), value);
+    }
+
+    public void SetUniform(string name, float value)
+    {
+        ThrowIfDisposed();
+        _gl.Uniform1(GetUniformLocation(name), value);
+    }
+
+    public void SetUniform(string name, Vector3 value)
+    {
+        ThrowIfDisposed();
+        _gl.Uniform3(GetUniformLocation(name), value);
+    }
+
+    /// <summary>Uploads a <c>float[N]</c> array uniform (e.g. one sample per spectral
+    /// band) in one call.</summary>
+    public void SetUniform(string name, ReadOnlySpan<float> values)
+    {
+        ThrowIfDisposed();
+        _gl.Uniform1(GetUniformLocation(name), values);
+    }
+
+    /// <summary>Uploads a 4x4 matrix built from row-vector-convention libraries (e.g.
+    /// <see cref="System.Numerics.Matrix4x4"/>, where a point transforms as
+    /// <c>p' = p * M</c> and composing <c>A * B</c> applies <c>A</c> then <c>B</c>).
+    ///
+    /// GLSL's <c>mat4</c> is column-vector: <c>p' = CM * p</c>. For that to reproduce the
+    /// identical transform when <c>p</c> is read as a column vector, <c>CM</c> must be
+    /// <c>M</c>'s transpose (see the derivation in <c>SpectralShadingPass</c>): then
+    /// <c>CM * p_col = (p_row * M)^T</c>, i.e. the same numbers as <c>p'</c>, just shaped
+    /// as a column. With <c>transpose = false</c> GL decodes column <c>c</c> of <c>CM</c>
+    /// from <c>values[4c .. 4c+3]</c>; since <c>CM = M^T</c>, column <c>c</c> of
+    /// <c>CM</c> is row <c>c</c> of <c>M</c> — so <paramref name="matrix"/>'s fields are
+    /// uploaded in plain row-major traversal order, which is what buys the transpose "for
+    /// free" without needing (and without relying on driver support for) the GL
+    /// <c>transpose = true</c> flag.</summary>
+    public void SetUniform(string name, in Matrix4x4 matrix)
+    {
+        ThrowIfDisposed();
+        Span<float> values = stackalloc float[16]
+        {
+            matrix.M11,
+            matrix.M12,
+            matrix.M13,
+            matrix.M14,
+            matrix.M21,
+            matrix.M22,
+            matrix.M23,
+            matrix.M24,
+            matrix.M31,
+            matrix.M32,
+            matrix.M33,
+            matrix.M34,
+            matrix.M41,
+            matrix.M42,
+            matrix.M43,
+            matrix.M44,
+        };
+        _gl.UniformMatrix4(GetUniformLocation(name), false, values);
     }
 
     private void ThrowIfDisposed()

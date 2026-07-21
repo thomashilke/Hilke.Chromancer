@@ -1,46 +1,94 @@
 {
-  "$schema": "https://raw.githubusercontent.com/dotnet/docfx/main/schemas/docfx.schema.json",
-  "metadata": [
-    {
-      "src": [
+    "$schema": "https://raw.githubusercontent.com/dotnet/docfx/main/schemas/docfx.schema.json",
+    "metadata": [
         {
-          "src": "../src",
-          "files": [
-            "**/*.csproj"
-          ]
+            "src": [
+                {
+                    "src": "../src",
+                    "files": [
+                        "App/*.csproj",
+                    ]
+                }
+            ],
+            "dest": "api",
+            "outputFormat": "apiPage"
+        },
+        {
+            "src": [
+                {
+                    "src": "../src",
+                    "files": [
+                        "Assets/*.csproj",
+                    ]
+                }
+            ],
+            "dest": "api",
+            "outputFormat": "apiPage"
+        },
+        {
+            "src": [
+                {
+                    "src": "../src",
+                    "files": [
+                        "Spectral/*.csproj",
+                    ]
+                }
+            ],
+            "dest": "api",
+            "outputFormat": "apiPage"
+        },    {
+            "src": [
+                {
+                    "src": "../src",
+                    "files": [
+                        "Rendering/*.csproj",
+                    ]
+                }
+            ],
+            "dest": "api",
+            "outputFormat": "apiPage"
+        },
+        {
+            "src": [
+                {
+                    "src": "../src",
+                    "files": [
+                        "XInput2Input/*.csproj",
+                    ]
+                }
+            ],
+            "dest": "api",
+            "outputFormat": "apiPage"
         }
-      ],
-      "dest": "api"
-    }
-  ],
-  "build": {
-    "content": [
-      {
-        "files": [
-          "articles/**/*.{md,yml}"
+    ],
+    "build": {
+        "content": [
+            {
+                "files": [
+                    "articles/**/*.{md,yml}"
+                ],
+                "exclude": [
+                    "_site/**"
+                ]
+            }
         ],
-        "exclude": [
-          "_site/**"
-        ]
-      }
-    ],
-    "resource": [
-      {
-        "files": [
-          "images/**"
-        ]
-      }
-    ],
-    "output": "_site",
-    "template": [
-      "default",
-      "modern"
-    ],
-    "globalMetadata": {
-      "_appName": "SpectralRenderer",
-      "_appTitle": "SpectralRenderer",
-      "_enableSearch": true,
-      "pdf": false
+        "resource": [
+            {
+                "files": [
+                    "images/**"
+                ]
+            }
+        ],
+        "output": "_site",
+        "template": [
+            "default",
+            "modern"
+        ],
+        "globalMetadata": {
+            "_appName": "SpectralRenderer",
+            "_appTitle": "SpectralRenderer",
+            "_enableSearch": true,
+            "pdf": false
+        }
     }
-  }
 }

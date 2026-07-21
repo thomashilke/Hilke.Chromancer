@@ -13,4 +13,8 @@
     <PackageReference Include="Silk.NET.Windowing.Sdl" Version="2.23.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Spectral\Spectral.csproj" />
+  </ItemGroup>
+
 </Project>

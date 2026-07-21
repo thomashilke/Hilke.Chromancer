@@ -241,7 +241,7 @@ src/
       reflectance upsampling (Jakob–Hanika); mesh importer (pick one format,
       e.g. glTF) — both routed through the same watch/reload pipeline as
       shaders. Use Silk.NET.Assimp for importing meshes.
-- [ ] **Spectral shading pipeline skeleton.** Per-pixel N-band wavelength
+- [x] **Spectral shading pipeline skeleton.** Per-pixel N-band wavelength
       loop producing CIE XYZ; resolve pass (exposure → linear sRGB → OETF).
       Validate on a single Lambertian sphere under a known illuminant:
       output chromaticity should match the expected value analytically.

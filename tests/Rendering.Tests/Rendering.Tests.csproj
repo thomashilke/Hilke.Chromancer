@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Rendering\Rendering.csproj" />
+    <ProjectReference Include="..\..\src\Spectral\Spectral.csproj" />
   </ItemGroup>
 
 </Project>
