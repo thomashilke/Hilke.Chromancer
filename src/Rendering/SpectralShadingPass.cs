@@ -116,6 +116,7 @@ public sealed class SpectralShadingPass : IRenderPass
             var model = entity.Transform.LocalToWorld;
             program.SetUniform("uModel", model);
             program.SetUniform("uMvp", model * view * projection);
+            program.SetUniform("uCameraPositionWorld", _camera.Transform.Position);
 
             entity.Material.Bind(program, _scene.Range);
 

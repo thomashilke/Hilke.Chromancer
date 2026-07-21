@@ -121,6 +121,35 @@ public class Program
                 )
             )
         );
+
+        // Gold's measured normal-incidence reflectance (F0), linear light -- the widely
+        // cited RGB approximation from Real-Time Rendering 4th ed.'s metal F0 table.
+        // Jakob-Hanika-upsampled into a full spectrum so the metallic sphere's specular
+        // tint is driven by an actual per-band reflectance rather than a flat constant.
+        var goldReflectance = SpectralDistribution.FromRgb(
+            range,
+            cmf,
+            illuminant,
+            r: 1.000,
+            g: 0.766,
+            b: 0.336
+        );
+
+        var metallicRoughnessFamily = new MetallicRoughnessMaterial(_shaderService);
+        var metallicEntity = new SceneEntity(
+            sphereMesh,
+            new MaterialInstance<MetallicRoughnessMaterial.Parameters>(
+                metallicRoughnessFamily,
+                new MetallicRoughnessMaterial.Parameters(
+                    goldReflectance,
+                    Metallic: 1.0,
+                    Roughness: 0.3
+                )
+            )
+        );
+        metallicEntity.Transform.Position = new Vector3(1.2f, 0f, 0f);
+        metallicEntity.Transform.Scale = new Vector3(0.4f);
+        scene.Entities.Add(metallicEntity);
         scene.Lights.Add(
             new DirectionalLight
             {

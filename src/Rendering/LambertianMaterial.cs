@@ -12,8 +12,8 @@ namespace Rendering;
 /// reference it mirrors). Loads (and hot-reload-tracks) that shader itself via
 /// <see cref="IShaderService"/> at construction — <see cref="SpectralShadingPass"/> never
 /// resolves a shader path on this family's behalf, which is what lets a second family (e.g.
-/// the planned metallic/roughness microfacet workflow, see <c>src/Materials</c>) bring its
-/// own shader without touching the pass.
+/// <see cref="MetallicRoughnessMaterial"/>, see <c>src/Materials</c> for the GGX/Smith math
+/// it reuses) bring its own shader without touching the pass.
 ///
 /// One <see cref="LambertianMaterial"/> instance is shared by every <see cref="SceneEntity"/>
 /// using it (one shader, loaded once); what varies per entity is a <see cref="Parameters"/>

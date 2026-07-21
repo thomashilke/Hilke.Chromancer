@@ -3,9 +3,9 @@ using Spectral;
 namespace Rendering;
 
 /// <summary>
-/// A material *family* — one light-interaction model (<see cref="LambertianMaterial"/>
-/// today; the metallic/roughness microfacet workflow, Bragg diffraction gratings,
-/// thin-film layers, ... are the planned next ones, see <c>src/Materials</c>) paired with
+/// A material *family* — one light-interaction model (<see cref="LambertianMaterial"/> and
+/// <see cref="MetallicRoughnessMaterial"/> today; Bragg diffraction gratings, thin-film
+/// layers, ... are the planned next ones, see <c>src/Materials</c>) paired with
 /// the dedicated fragment shader that implements its BRDF. A family is shared: one instance
 /// loads (and hot-reload-tracks) one <see cref="Program"/> via <see cref="IShaderService"/>,
 /// and every <see cref="SceneEntity"/> using that family draws through the same loaded
@@ -21,10 +21,12 @@ namespace Rendering;
 /// <see cref="GLShaderProgram.Use"/> and uploaded the globals every family's fragment
 /// shader must declare and consume — <c>uModel</c>/<c>uMvp</c> (the entity's transform),
 /// <c>uLightCount</c>/<c>uLightDirectionWorld</c>/<c>uIlluminant</c> (<see cref="Scene.Lights"/>),
-/// and <c>uXBar</c>/<c>uYBar</c>/<c>uZBar</c>/<c>uBandWidthNm</c> (the CIE color-matching
+/// <c>uXBar</c>/<c>uYBar</c>/<c>uZBar</c>/<c>uBandWidthNm</c> (the CIE color-matching
 /// functions used to integrate outgoing spectral radiance into the CIE XYZ this pass
-/// accumulates). See <c>assets/shaders/lambertian.glsl</c> for a family honoring this
-/// contract.
+/// accumulates), and <c>uCameraPositionWorld</c> (the world-space eye position, needed by
+/// any family whose BRDF depends on view direction). See
+/// <c>assets/shaders/lambertian.glsl</c> and <c>assets/shaders/metallic_roughness.glsl</c>
+/// for two families honoring this contract.
 /// </summary>
 public interface IMaterialFamily<TParameters>
 {

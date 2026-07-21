@@ -61,6 +61,23 @@ public readonly struct SpectralDistribution
     }
 
     /// <summary>
+    /// Upsamples an RGB triplet (linear light, each channel in [0,1]) into a full
+    /// reflectance <see cref="SpectralDistribution"/> via Jakob-Hanika spectral upsampling
+    /// (Jakob &amp; Hanika, EGSR 2019 — see <see cref="RgbSpectralUpsampling.Fit"/> for the
+    /// per-call Gauss-Newton fit this wraps). Useful for turning RGB-authored material
+    /// inputs (base colors, measured F0 tints, ...) into a per-band spectrum a spectral
+    /// renderer can shade with directly.
+    /// </summary>
+    public static SpectralDistribution FromRgb(
+        SpectralRange range,
+        ColorMatchingFunctions cmf,
+        SpectralDistribution illuminant,
+        double r,
+        double g,
+        double b
+    ) => RgbSpectralUpsampling.Fit(r, g, b, range, cmf, illuminant).ToDistribution(range);
+
+    /// <summary>
     /// Rectangular (mid-point) quadrature: sum(sample_i * bandWidthNm). Approximates the
     /// integral, over wavelength in nm, of the continuous spectral function this
     /// distribution samples.

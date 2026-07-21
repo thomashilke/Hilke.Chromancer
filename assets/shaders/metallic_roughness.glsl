@@ -1,0 +1,127 @@
+#pragma vertex
+#version 460 core
+
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aTexCoord;
+layout(location = 3) in vec4 aTangent;
+
+uniform mat4 uModel;
+uniform mat4 uMvp;
+
+out vec3 vWorldNormal;
+out vec3 vWorldPos;
+
+void main() {
+    vWorldNormal = mat3(uModel) * aNormal;
+    vWorldPos = (uModel * vec4(aPosition, 1.0)).xyz;
+    gl_Position = uMvp * vec4(aPosition, 1.0);
+}
+
+#pragma fragment
+#version 460 core
+
+// Must match Spectral.SpectralRange.Default (380-780 nm, 32 bands) -- Rendering's
+// SpectralShadingPass uploads exactly this many CMF/illuminant samples per array below.
+#define BAND_COUNT 32
+
+// Must match Rendering.SpectralShadingPass.MaxLights -- extra Scene.Lights beyond this
+// bound are silently dropped by the pass, same "fixed N, not general" style as BAND_COUNT.
+#define MAX_LIGHTS 4
+
+in vec3 vWorldNormal;
+in vec3 vWorldPos;
+
+out vec4 FragXyz;
+
+// Globals every material family's fragment shader must accept -- uploaded once per draw
+// call by SpectralShadingPass itself, not by the material (see Rendering.IMaterialFamily's
+// "shading pipeline contract" doc comment).
+uniform int uLightCount;
+uniform vec3 uLightDirectionWorld[MAX_LIGHTS]; // point *toward* each light, normalized
+uniform float uIlluminant[MAX_LIGHTS][BAND_COUNT]; // relative spectral power distribution, per light
+uniform float uXBar[BAND_COUNT];
+uniform float uYBar[BAND_COUNT];
+uniform float uZBar[BAND_COUNT];
+uniform float uBandWidthNm;
+uniform vec3 uCameraPositionWorld;
+
+// This material family's own parameters -- uploaded by Rendering.MetallicRoughnessMaterial's
+// BindParameters, not the pass.
+uniform float uBaseColor[BAND_COUNT]; // per-band diffuse albedo (dielectric) / specular F0 (metal), [0, 1]
+uniform float uMetallic; // 0 = dielectric, 1 = metal
+uniform float uRoughness; // perceptual roughness, [0, 1]; alpha = roughness^2
+
+const float PI = 3.14159265358979323846;
+const float DIELECTRIC_F0 = 0.04;
+const float MIN_ALPHA = 1e-4;
+
+// GGX (Trowbridge-Reitz) normal distribution function -- mirrors
+// Materials.MicrofacetDistribution.D's MicrofacetDistributionType.Ggx branch.
+float ggxD(float cosThetaM, float alpha) {
+    if (cosThetaM <= 0.0) return 0.0;
+    float alpha2 = alpha * alpha;
+    float cos2 = cosThetaM * cosThetaM;
+    float denom = cos2 * (alpha2 - 1.0) + 1.0;
+    return alpha2 / (PI * denom * denom);
+}
+
+// Smith monodirectional GGX masking/shadowing G1 -- mirrors
+// Materials.MicrofacetDistribution.G1's MicrofacetDistributionType.Ggx branch.
+float ggxG1(float cosThetaV, float alpha) {
+    if (cosThetaV <= 0.0) return 0.0;
+    float tan2ThetaV = (1.0 - cosThetaV * cosThetaV) / (cosThetaV * cosThetaV);
+    if (tan2ThetaV <= 0.0) return 1.0;
+    return 2.0 / (1.0 + sqrt(1.0 + alpha * alpha * tan2ThetaV));
+}
+
+// Same per-band formula as Rendering.SpectralMetallicRoughnessShading.Shade: outgoing
+// radiance(lambda) = illuminant(lambda) * (diffuse(lambda) + specular(lambda)) * cosThetaI,
+// diffuse = (1 - F) * (1 - metallic) * baseColor / pi, specular = F * D * G / (4 cosI cosO),
+// F = Schlick(mix(0.04, baseColor, metallic), cosThetaIH) -- rectangular-quadrature
+// integrated against the CIE 1931 color-matching functions -> XYZ, summed over every light
+// then every band, same pattern as lambertian.glsl one level up.
+void main() {
+    vec3 n = normalize(vWorldNormal);
+    vec3 wo = normalize(uCameraPositionWorld - vWorldPos);
+    float cosThetaO = dot(n, wo);
+
+    float alpha = max(uRoughness * uRoughness, MIN_ALPHA);
+
+    float x = 0.0;
+    float y = 0.0;
+    float z = 0.0;
+
+    if (cosThetaO > 0.0) {
+        int lightCount = min(uLightCount, MAX_LIGHTS);
+        for (int lightIndex = 0; lightIndex < lightCount; ++lightIndex) {
+            vec3 wi = uLightDirectionWorld[lightIndex];
+            float cosThetaI = dot(n, wi);
+            if (cosThetaI <= 0.0) continue;
+
+            vec3 wm = normalize(wi + wo);
+            float cosThetaM = clamp(dot(wm, n), -1.0, 1.0);
+            float cosThetaIH = clamp(dot(wi, wm), 0.0, 1.0);
+
+            float d = ggxD(cosThetaM, alpha);
+            float g = ggxG1(cosThetaI, alpha) * ggxG1(cosThetaO, alpha);
+            float schlick = pow(1.0 - cosThetaIH, 5.0);
+
+            for (int band = 0; band < BAND_COUNT; ++band) {
+                float baseColor = uBaseColor[band];
+                float f0 = mix(DIELECTRIC_F0, baseColor, uMetallic);
+                float fresnel = f0 + (1.0 - f0) * schlick;
+
+                float diffuse = (1.0 - fresnel) * (1.0 - uMetallic) * baseColor / PI;
+                float specular = fresnel * d * g / (4.0 * cosThetaI * cosThetaO);
+
+                float radiance = uIlluminant[lightIndex][band] * (diffuse + specular) * cosThetaI;
+                x += radiance * uXBar[band];
+                y += radiance * uYBar[band];
+                z += radiance * uZBar[band];
+            }
+        }
+    }
+
+    FragXyz = vec4(x * uBandWidthNm, y * uBandWidthNm, z * uBandWidthNm, 1.0);
+}
