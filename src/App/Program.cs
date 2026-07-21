@@ -36,13 +36,23 @@ public class Program
 
         _renderHost = new RenderHost(options, pipeline);
         _renderHost.Loaded += OnLoad;
+        _renderHost.Closing += OnClosing;
 
         _renderHost.Run();
 
+        _renderHost.Dispose();
+    }
+
+    /// <summary>Fires while the window is about to close but the GL context is still
+    /// alive — releases every GL-owned resource <see cref="OnLoad"/> created outside the
+    /// pipeline (the pipeline's own passes are disposed by <see cref="Rendering.RenderHost"/>
+    /// itself at the same point). Disposing these after <see cref="RenderHost.Run"/>
+    /// returns is too late: by then the native context is already torn down.</summary>
+    private static void OnClosing()
+    {
         _shaderWatcher?.Dispose();
         _spectralShadingHandle?.Value.Dispose();
         _spectralResolveHandle?.Value.Dispose();
-        _renderHost.Dispose();
     }
 
     private static void OnScroll(IMouse mouse, ScrollWheel scrollWheel)

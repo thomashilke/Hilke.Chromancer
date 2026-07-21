@@ -35,6 +35,21 @@ public sealed class RenderHost : IDisposable
         Window.Load += OnLoad;
         Window.Render += OnRender;
         Window.FramebufferResize += OnFramebufferResize;
+        Window.Closing += OnClosing;
+    }
+
+    /// <summary>Fires once, while the window is about to close but its native GL context
+    /// is still alive — the correct place for consumers to release GL-owned resources
+    /// (shader programs, meshes, render targets, ...). <see cref="Pipeline"/> is disposed
+    /// just before this fires, for the same reason: waiting until after <see cref="Run"/>
+    /// returns is too late, since the context is torn down as part of the window's close
+    /// sequence and any later GL call throws (Silk.NET's <c>AssertCreated</c>).</summary>
+    public event Action? Closing;
+
+    private void OnClosing()
+    {
+        Pipeline.Dispose();
+        Closing?.Invoke();
     }
 
     /// <summary>Fires once, after the GL context is created and before the first frame —
