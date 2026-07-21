@@ -22,14 +22,6 @@ public sealed class SpectralShadingPass : IRenderPass
 {
     public const string OutputKey = "SpectralXyz";
 
-    /// <summary>Kept only as <see cref="SpectralResolvePass"/>'s default-parameter fallback
-    /// for its own <c>fieldOfViewYRadians</c> — this pass itself now reads FOV off the
-    /// <see cref="Camera"/> it's constructed with via <see cref="Camera.ProjectionMatrix"/>.
-    /// Deleted once <see cref="SpectralResolvePass"/> is refactored to take a
-    /// <see cref="Camera"/> and read <c>camera.FieldOfViewYRadians</c> directly (plan step
-    /// 7), which removes its last reader.</summary>
-    public const float FieldOfViewYRadians = MathF.PI / 4f;
-
     /// <summary>Upper bound on <see cref="Scene.Lights"/> contributions summed per pixel —
     /// matches <c>MAX_LIGHTS</c> in <c>spectral_shading.glsl</c>. Extra lights beyond this
     /// bound are silently dropped, same "fixed N, not general" prototype style already used

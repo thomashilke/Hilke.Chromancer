@@ -37,18 +37,23 @@ public static class SpectralResolve
     public static Vector3 OetfSrgb(Vector3 linear) =>
         new(OetfSrgbChannel(linear.X), OetfSrgbChannel(linear.Y), OetfSrgbChannel(linear.Z));
 
-    /// <summary>Applies exposure then a luminance-preserving tone map: the mapped/actual
-    /// luminance ratio scales all three XYZ components uniformly (the original Reinhard
-    /// photographic-tone-reproduction technique of tone-mapping luminance and rescaling
-    /// color to match), so chromaticity survives HDR compression unchanged. Zero/negative
-    /// luminance maps to <see cref="CieXyz.Zero"/>.</summary>
+    /// <summary>Applies exposure and radiometric vignetting, then a luminance-preserving
+    /// tone map: the mapped/actual luminance ratio scales all three XYZ components
+    /// uniformly (the original Reinhard photographic-tone-reproduction technique of
+    /// tone-mapping luminance and rescaling color to match), so chromaticity survives HDR
+    /// compression unchanged. <paramref name="vignetting"/> (see <see
+    /// cref="ThinLensCamera.NaturalVignetting"/>) MUST be folded in here, before tone
+    /// mapping/the sRGB OETF — it's a radiometric (linear-light) falloff, and multiplying
+    /// it onto an already tone-mapped/gamma-encoded color would be dimensionally wrong.
+    /// Zero/negative luminance maps to <see cref="CieXyz.Zero"/>.</summary>
     public static CieXyz ApplyExposureAndToneMap(
         CieXyz xyz,
         double exposure,
-        ToneMapOperator toneMapper
+        ToneMapOperator toneMapper = ToneMapOperator.Reinhard,
+        double vignetting = 1.0
     )
     {
-        var exposed = xyz * exposure;
+        var exposed = xyz * (exposure * vignetting);
         var luminance = exposed.Luminance;
         if (luminance <= 0.0)
             return CieXyz.Zero;
@@ -57,11 +62,13 @@ public static class SpectralResolve
         return exposed * (mapped / luminance);
     }
 
-    /// <summary>Full resolve chain: exposure → tone-map → linear sRGB → OETF — the single
-    /// place CIE XYZ radiometric values become an [0, 1] display color.</summary>
+    /// <summary>Full resolve chain: exposure + vignetting → tone-map → linear sRGB → OETF —
+    /// the single place CIE XYZ radiometric values become an [0, 1] display color.</summary>
     public static Vector3 Resolve(
         CieXyz xyz,
         double exposure,
-        ToneMapOperator toneMapper = ToneMapOperator.Reinhard
-    ) => OetfSrgb(LinearSrgbFromXyz(ApplyExposureAndToneMap(xyz, exposure, toneMapper)));
+        ToneMapOperator toneMapper = ToneMapOperator.Reinhard,
+        double vignetting = 1.0
+    ) =>
+        OetfSrgb(LinearSrgbFromXyz(ApplyExposureAndToneMap(xyz, exposure, toneMapper, vignetting)));
 }

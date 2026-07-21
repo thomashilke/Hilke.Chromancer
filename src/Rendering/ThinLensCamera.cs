@@ -38,18 +38,62 @@ public readonly struct ThinLensCamera
     /// reference optical designs are specified against.</summary>
     public double DesignWavelengthNm { get; }
 
+    /// <summary>Physical height (mm) of the sensor/film gate along the axis <see
+    /// cref="FieldOfViewYRadians"/> is measured against. Defaults to 24mm, the vertical
+    /// dimension of the full-frame (36×24mm) 35mm-equivalent format most lens specs (focal
+    /// length, f-number) are conventionally quoted against. This — not the aperture/
+    /// f-number, which only governs how much light the lens gathers (see <see
+    /// cref="ApertureIrradianceFactor"/>) and how vignetting falls off (see <see
+    /// cref="NaturalVignetting"/>) — is what the standard photographic angle-of-view
+    /// equation actually depends on, alongside <see cref="FocalLengthMm"/>.</summary>
+    public double SensorHeightMm { get; }
+
     /// <summary>Sensor gain, the sensor-side analogue of ISO film speed: a plain
     /// multiplicative scalar folded into the same <c>exposure</c> term the resolve pass
     /// already applies (see <see cref="EffectiveExposure"/>), not a separate code path.
     /// 1.0 = no added gain.</summary>
     public double SensorSensitivity { get; }
 
+    /// <summary>Requested scene-referred exposure (e.g. the caller's metering result —
+    /// manual or auto-exposure — before the sensor's own <see cref="SensorSensitivity"/>
+    /// gain is folded in). Clamped into <c>[</c><see cref="MinExposure"/><c>,</c>
+    /// <see cref="MaxExposure"/><c>]</c> at construction, the same way a physical camera's
+    /// metering can request any exposure but the hardware only supports a bounded operating
+    /// range — it doesn't refuse to shoot outside that range, the shot just clips to the
+    /// boundary and comes out over/under-exposed. Unlike the other constructor arguments
+    /// (fixed hardware specs, invalid values rejected outright), an out-of-range
+    /// <c>exposure</c> is a valid request that legitimately clips rather than an error.
+    /// Defaults to <c>[0, +Infinity)</c> — unbounded, i.e. no clipping — unless the caller
+    /// opts in to a narrower interval.</summary>
+    public double Exposure { get; }
+
+    /// <summary>Lower bound of the camera's supported <see cref="Exposure"/> interval — the
+    /// sensor-side analogue of a camera's minimum ISO/shutter-speed combination. See
+    /// <see cref="Exposure"/>.</summary>
+    public double MinExposure { get; }
+
+    /// <summary>Upper bound of the camera's supported <see cref="Exposure"/> interval — the
+    /// sensor-side analogue of a camera's maximum ISO/shutter-speed combination. See
+    /// <see cref="Exposure"/>.</summary>
+    public double MaxExposure { get; }
+
+    /// <summary>The sensor's tone-mapping response curve (HDR scene-referred → display-
+    /// referred), applied by <see cref="SpectralResolvePass"/>/<see cref="SpectralResolve"/>
+    /// — a property of the camera/sensor model, same as <see cref="Exposure"/>, not of the
+    /// pass that happens to evaluate it.</summary>
+    public ToneMapOperator ToneMapper { get; }
+
     public ThinLensCamera(
         double focalLengthMm,
         double fNumber,
         IGlassDispersion dispersion,
         double designWavelengthNm = FraunhoferLines.DLineNm,
-        double sensorSensitivity = 1.0
+        double sensorHeightMm = 24.0,
+        double sensorSensitivity = 1.0,
+        double exposure = 1.0,
+        double minExposure = 0.0,
+        double maxExposure = double.PositiveInfinity,
+        ToneMapOperator toneMapper = ToneMapOperator.Reinhard
     )
     {
         if (!(focalLengthMm > 0.0))
@@ -59,21 +103,63 @@ public readonly struct ThinLensCamera
             );
         if (!(fNumber > 0.0))
             throw new ArgumentOutOfRangeException(nameof(fNumber), "fNumber must be positive.");
+        if (!(sensorHeightMm > 0.0))
+            throw new ArgumentOutOfRangeException(
+                nameof(sensorHeightMm),
+                "sensorHeightMm must be positive."
+            );
         if (!(sensorSensitivity > 0.0))
             throw new ArgumentOutOfRangeException(
                 nameof(sensorSensitivity),
                 "sensorSensitivity must be positive."
+            );
+        if (!(exposure >= 0.0))
+            throw new ArgumentOutOfRangeException(nameof(exposure), "exposure must be >= 0.");
+        if (!(minExposure >= 0.0))
+            throw new ArgumentOutOfRangeException(nameof(minExposure), "minExposure must be >= 0.");
+        if (!(maxExposure >= minExposure))
+            throw new ArgumentOutOfRangeException(
+                nameof(maxExposure),
+                "maxExposure must be >= minExposure."
             );
 
         FocalLengthMm = focalLengthMm;
         FNumber = fNumber;
         Dispersion = dispersion ?? throw new ArgumentNullException(nameof(dispersion));
         DesignWavelengthNm = designWavelengthNm;
+        SensorHeightMm = sensorHeightMm;
         SensorSensitivity = sensorSensitivity;
+        MinExposure = minExposure;
+        MaxExposure = maxExposure;
+        Exposure = Math.Clamp(exposure, minExposure, maxExposure);
+        ToneMapper = toneMapper;
     }
 
     /// <summary>Clear-aperture (entrance pupil) diameter in mm, D = f / N.</summary>
     public double ApertureDiameterMm => FocalLengthMm / FNumber;
+
+    /// <summary>Vertical angle of view: the angle subtended at the lens by the sensor's
+    /// height, θ = 2·atan(<see cref="SensorHeightMm"/> / (2·<see cref="FocalLengthMm"/>)) —
+    /// the standard photographic field-of-view equation. Deliberately NOT a function of
+    /// <see cref="FNumber"/>/<see cref="ApertureDiameterMm"/>: aperture and sensor size are
+    /// independent physical dimensions of a real lens/camera (aperture only governs how
+    /// much light passes through and how <see cref="NaturalVignetting"/> falls off, not how
+    /// wide a scene angle the sensor captures).</summary>
+    public double FieldOfViewYRadians => 2.0 * Math.Atan(SensorHeightMm / (2.0 * FocalLengthMm));
+
+    /// <summary>On-axis radiance-to-irradiance conversion factor for an f-number of
+    /// <paramref name="fNumber"/>, from the thin-lens exposure equation
+    /// E = L · π · D² / (4 f²) = L · π / (4 N²) (D = f / N is the entrance-pupil
+    /// diameter) — the actual physical link between how bright the scene is (radiance)
+    /// and how much energy the lens delivers per unit sensor area (irradiance). A larger
+    /// aperture (smaller N) gathers more light, exactly like opening up the f-stop on a
+    /// real camera.</summary>
+    public static double ApertureIrradianceFactorForFNumber(double fNumber) =>
+        Math.PI / (4.0 * fNumber * fNumber);
+
+    /// <summary>See <see cref="ApertureIrradianceFactorForFNumber"/>, evaluated at this
+    /// lens's own <see cref="FNumber"/>.</summary>
+    public double ApertureIrradianceFactor => ApertureIrradianceFactorForFNumber(FNumber);
 
     /// <summary>
     /// The lens's effective focal length at <paramref name="wavelengthNm"/>. Per the
@@ -112,15 +198,22 @@ public readonly struct ThinLensCamera
             RadialMagnification(SensorPrimaryWavelengths.BlueNm)
         );
 
-    /// <summary>Sensor sensitivity folded into a single combined exposure — the ISO-like
-    /// gain rides the same term the tone mapper already reads, per the feature plan.</summary>
-    public double EffectiveExposure(double baseExposure) => baseExposure * SensorSensitivity;
+    /// <summary><see cref="SensorSensitivity"/> folded into <see cref="Exposure"/> as a
+    /// single combined term — the ISO-like gain rides the same term the tone mapper already
+    /// reads, per the feature plan.</summary>
+    public double EffectiveExposure() => Exposure * SensorSensitivity;
 
     /// <summary>
     /// Natural (off-axis illumination falloff) vignetting under the standard cos⁴ law: the
     /// irradiance reaching the sensor falls off as cos⁴ of the ray's angle from the optical
     /// axis, purely from the projected geometry of the entrance pupil as seen off-axis — the
-    /// classic closed-form approximation for radial vignetting on a simple lens.
+    /// classic closed-form approximation for radial vignetting on a simple lens. This is a
+    /// *relative* falloff (1 on-axis); see <see cref="ApertureIrradianceFactor"/> for the
+    /// absolute on-axis radiance-to-irradiance factor it multiplies. Both are radiometric
+    /// quantities that belong on scene radiance BEFORE tone mapping/OETF (<see
+    /// cref="SpectralResolve"/>) — multiplying them onto an already tone-mapped/sRGB-encoded
+    /// color is dimensionally wrong (display-referred values aren't linear light, so scaling
+    /// them doesn't correspond to reducing incident energy).
     /// </summary>
     public static double NaturalVignetting(double fieldAngleRadians)
     {
@@ -128,4 +221,15 @@ public readonly struct ThinLensCamera
         var c2 = c * c;
         return c2 * c2;
     }
+
+    /// <summary>Full on-axis radiometric gain from scene radiance to sensor irradiance to
+    /// exposed energy: the lens's light-gathering factor (<see
+    /// cref="ApertureIrradianceFactor"/>) times the exposure time/sensitivity gain (<see
+    /// cref="EffectiveExposure"/>). Off-axis, the resolve pass multiplies this further by
+    /// <see cref="NaturalVignetting"/> at that pixel's field angle — kept separate here
+    /// because it varies per pixel while this term is constant for the whole frame. The
+    /// per-pixel sensor area (<c>dS</c> in <c>E · dS · T</c>) is a fixed sensor property
+    /// folded into <see cref="SensorSensitivity"/>'s calibration, same as a real sensor's
+    /// photosite area affects its native ISO rating.</summary>
+    public double SensorExposureGain() => ApertureIrradianceFactor * EffectiveExposure();
 }

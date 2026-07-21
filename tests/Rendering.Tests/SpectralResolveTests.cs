@@ -106,6 +106,97 @@ public class SpectralResolveTests
     }
 
     [Fact]
+    public void ApplyExposureAndToneMap_DefaultVignetting_MatchesExposureOnlyBehavior()
+    {
+        var xyz = new CieXyz(2.0, 2.0, 2.0);
+
+        var implicitDefault = SpectralResolve.ApplyExposureAndToneMap(xyz, exposure: 1.5);
+        var explicitUnitVignetting = SpectralResolve.ApplyExposureAndToneMap(
+            xyz,
+            exposure: 1.5,
+            ToneMapOperator.Reinhard,
+            vignetting: 1.0
+        );
+
+        Assert.Equal(implicitDefault, explicitUnitVignetting);
+    }
+
+    [Fact]
+    public void ApplyExposureAndToneMap_ZeroVignetting_IsZero()
+    {
+        var result = SpectralResolve.ApplyExposureAndToneMap(
+            new CieXyz(5.0, 5.0, 5.0),
+            exposure: 1.0,
+            ToneMapOperator.Reinhard,
+            vignetting: 0.0
+        );
+
+        Assert.Equal(CieXyz.Zero, result);
+    }
+
+    [Fact]
+    public void ApplyExposureAndToneMap_VignettingAndExposureCombineMultiplicatively()
+    {
+        // Vignetting is a radiometric (pre-tonemap) gain exactly like exposure -- halving
+        // one and doubling the other must land on the identical tone-mapped result, since
+        // both only ever appear as the product `exposure * vignetting` before the tone map
+        // reads luminance.
+        var xyz = new CieXyz(3.0, 4.0, 1.0);
+
+        var direct = SpectralResolve.ApplyExposureAndToneMap(
+            xyz,
+            exposure: 2.0,
+            ToneMapOperator.Aces,
+            vignetting: 0.5
+        );
+        var swapped = SpectralResolve.ApplyExposureAndToneMap(
+            xyz,
+            exposure: 0.5,
+            ToneMapOperator.Aces,
+            vignetting: 2.0
+        );
+
+        Assert.Equal(direct, swapped);
+    }
+
+    [Fact]
+    public void Resolve_VignettingAppliedBeforeToneMap_DiffersFromPostMultiplyingFinalColor()
+    {
+        // Regression test for the bug where vignetting was multiplied onto the final
+        // tone-mapped/sRGB-encoded color instead of the linear radiometric sample. Tone
+        // mapping is nonlinear, so "vignette then tone-map" and "tone-map then vignette"
+        // must disagree for a bright, strongly-compressed input.
+        var bright = new CieXyz(50.0, 50.0, 50.0);
+        const double vignette = 0.3;
+
+        var correct = SpectralResolve.Resolve(
+            bright,
+            exposure: 1.0,
+            ToneMapOperator.Reinhard,
+            vignetting: vignette
+        );
+        var unvignetted = SpectralResolve.Resolve(bright, exposure: 1.0, ToneMapOperator.Reinhard);
+        var postMultiplied = unvignetted * (float)vignette;
+
+        Assert.NotEqual(postMultiplied.Y, correct.Y, 3);
+    }
+
+    [Fact]
+    public void Resolve_ZeroVignetting_ProducesBlack()
+    {
+        var srgb = SpectralResolve.Resolve(
+            D65White,
+            exposure: 1.0,
+            ToneMapOperator.Reinhard,
+            vignetting: 0.0
+        );
+
+        Assert.Equal(0f, srgb.X, 6);
+        Assert.Equal(0f, srgb.Y, 6);
+        Assert.Equal(0f, srgb.Z, 6);
+    }
+
+    [Fact]
     public void ApplyExposureAndToneMap_ZeroXyz_IsZero()
     {
         var result = SpectralResolve.ApplyExposureAndToneMap(

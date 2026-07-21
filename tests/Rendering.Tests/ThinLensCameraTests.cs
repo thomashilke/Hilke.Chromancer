@@ -18,6 +18,95 @@ public class ThinLensCameraTests
     }
 
     [Fact]
+    public void ApertureIrradianceFactorForFNumber_MatchesThinLensExposureEquation()
+    {
+        // E = L * pi * D^2 / (4 * f^2) = L * pi / (4 * N^2) -- the standard thin-lens
+        // radiance-to-irradiance conversion (D = f / N is the entrance-pupil diameter).
+        const double fNumber = 2.0;
+        var expected = Math.PI / (4.0 * fNumber * fNumber);
+
+        Assert.Equal(expected, ThinLensCamera.ApertureIrradianceFactorForFNumber(fNumber), 9);
+    }
+
+    [Fact]
+    public void ApertureIrradianceFactor_MatchesStaticFactorForOwnFNumber()
+    {
+        var camera = NBk7Camera(fNumber: 4.0);
+
+        Assert.Equal(
+            ThinLensCamera.ApertureIrradianceFactorForFNumber(4.0),
+            camera.ApertureIrradianceFactor,
+            9
+        );
+    }
+
+    [Fact]
+    public void ApertureIrradianceFactor_WiderAperture_SmallerFNumber_GathersMoreLight()
+    {
+        // Opening up the f-stop (smaller N) must let more light through -- 1/N^2 grows.
+        var wideOpen = NBk7Camera(fNumber: 1.4);
+        var stoppedDown = NBk7Camera(fNumber: 8.0);
+
+        Assert.True(wideOpen.ApertureIrradianceFactor > stoppedDown.ApertureIrradianceFactor);
+    }
+
+    [Fact]
+    public void Constructor_DefaultSensorHeightMm_IsFullFrame24Mm()
+    {
+        var camera = NBk7Camera();
+
+        Assert.Equal(24.0, camera.SensorHeightMm, 9);
+    }
+
+    [Fact]
+    public void Constructor_RejectsNonPositiveSensorHeight()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7, sensorHeightMm: 0.0)
+        );
+    }
+
+    [Fact]
+    public void FieldOfViewYRadians_MatchesStandardAngleOfViewEquation()
+    {
+        // theta = 2 * atan(sensorHeight / (2 * focalLength)) -- the textbook photographic
+        // angle-of-view formula.
+        var camera = new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7, sensorHeightMm: 24.0);
+        var expected = 2.0 * Math.Atan(24.0 / (2.0 * 50.0));
+
+        Assert.Equal(expected, camera.FieldOfViewYRadians, 9);
+    }
+
+    [Fact]
+    public void FieldOfViewYRadians_IndependentOfFNumber()
+    {
+        // Aperture/f-number governs light gathering and vignetting falloff, not the angle
+        // of view -- two lenses that only differ in f-number must report the identical FOV.
+        var wideOpen = new ThinLensCamera(50.0, 1.4, SellmeierGlass.NBk7, sensorHeightMm: 24.0);
+        var stoppedDown = new ThinLensCamera(50.0, 16.0, SellmeierGlass.NBk7, sensorHeightMm: 24.0);
+
+        Assert.Equal(wideOpen.FieldOfViewYRadians, stoppedDown.FieldOfViewYRadians, 9);
+    }
+
+    [Fact]
+    public void FieldOfViewYRadians_LongerFocalLength_NarrowsField()
+    {
+        var wide = new ThinLensCamera(24.0, 2.8, SellmeierGlass.NBk7, sensorHeightMm: 24.0);
+        var telephoto = new ThinLensCamera(200.0, 2.8, SellmeierGlass.NBk7, sensorHeightMm: 24.0);
+
+        Assert.True(wide.FieldOfViewYRadians > telephoto.FieldOfViewYRadians);
+    }
+
+    [Fact]
+    public void FieldOfViewYRadians_LargerSensor_WidensField()
+    {
+        var smallSensor = new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7, sensorHeightMm: 16.0);
+        var largeSensor = new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7, sensorHeightMm: 36.0);
+
+        Assert.True(largeSensor.FieldOfViewYRadians > smallSensor.FieldOfViewYRadians);
+    }
+
+    [Fact]
     public void EffectiveFocalLengthMm_AtDesignWavelength_EqualsFocalLength()
     {
         // An on-axis point at the design wavelength must stay sharp and un-fringed: the
@@ -81,18 +170,50 @@ public class ThinLensCameraTests
     [Fact]
     public void EffectiveExposure_ScalesByGainFactor_SameExposureTermNoSeparatePath()
     {
-        var camera = new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7, sensorSensitivity: 2.0);
+        var camera = new ThinLensCamera(
+            50.0,
+            2.8,
+            SellmeierGlass.NBk7,
+            sensorSensitivity: 2.0,
+            exposure: 2.0
+        );
 
-        Assert.Equal(4.0, camera.EffectiveExposure(2.0), 9);
+        Assert.Equal(4.0, camera.EffectiveExposure(), 9);
     }
 
     [Fact]
     public void EffectiveExposure_DefaultSensitivity_LeavesExposureUnchanged()
     {
-        var camera = NBk7Camera();
+        var camera = new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7, exposure: 3.5);
 
         Assert.Equal(1.0, camera.SensorSensitivity, 9);
-        Assert.Equal(3.5, camera.EffectiveExposure(3.5), 9);
+        Assert.Equal(3.5, camera.EffectiveExposure(), 9);
+    }
+
+    [Fact]
+    public void SensorExposureGain_CombinesApertureFactorAndEffectiveExposure()
+    {
+        var camera = new ThinLensCamera(
+            50.0,
+            2.0,
+            SellmeierGlass.NBk7,
+            sensorSensitivity: 2.0,
+            exposure: 3.0
+        );
+
+        var expected = camera.ApertureIrradianceFactor * camera.EffectiveExposure();
+        Assert.Equal(expected, camera.SensorExposureGain(), 9);
+    }
+
+    [Fact]
+    public void SensorExposureGain_NarrowerAperture_ProducesSmallerGain()
+    {
+        // Same exposure/sensitivity, only the f-number differs: stopping down (larger N)
+        // must reduce the total on-axis gain, matching real-camera exposure metering.
+        var wideOpen = new ThinLensCamera(50.0, 1.4, SellmeierGlass.NBk7, exposure: 1.0);
+        var stoppedDown = new ThinLensCamera(50.0, 8.0, SellmeierGlass.NBk7, exposure: 1.0);
+
+        Assert.True(wideOpen.SensorExposureGain() > stoppedDown.SensorExposureGain());
     }
 
     [Fact]
@@ -134,5 +255,97 @@ public class ThinLensCameraTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new ThinLensCamera(50.0, 0.0, SellmeierGlass.NBk7)
         );
+    }
+
+    [Fact]
+    public void Constructor_DefaultExposureRange_IsUnboundedAndUnclamped()
+    {
+        var camera = new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7, exposure: 1_000_000.0);
+
+        Assert.Equal(0.0, camera.MinExposure, 9);
+        Assert.Equal(double.PositiveInfinity, camera.MaxExposure);
+        Assert.Equal(1_000_000.0, camera.Exposure, 9);
+    }
+
+    [Fact]
+    public void Constructor_ExposureAboveMax_ClampsToMax()
+    {
+        var camera = new ThinLensCamera(
+            50.0,
+            2.8,
+            SellmeierGlass.NBk7,
+            exposure: 10.0,
+            minExposure: 0.1,
+            maxExposure: 4.0
+        );
+
+        Assert.Equal(4.0, camera.Exposure, 9);
+    }
+
+    [Fact]
+    public void Constructor_ExposureBelowMin_ClampsToMin()
+    {
+        var camera = new ThinLensCamera(
+            50.0,
+            2.8,
+            SellmeierGlass.NBk7,
+            exposure: 0.01,
+            minExposure: 0.1,
+            maxExposure: 4.0
+        );
+
+        Assert.Equal(0.1, camera.Exposure, 9);
+    }
+
+    [Fact]
+    public void Constructor_ExposureWithinRange_IsUnchanged()
+    {
+        var camera = new ThinLensCamera(
+            50.0,
+            2.8,
+            SellmeierGlass.NBk7,
+            exposure: 2.0,
+            minExposure: 0.1,
+            maxExposure: 4.0
+        );
+
+        Assert.Equal(2.0, camera.Exposure, 9);
+    }
+
+    [Fact]
+    public void Constructor_RejectsNegativeExposure()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7, exposure: -1.0)
+        );
+    }
+
+    [Fact]
+    public void Constructor_RejectsMaxExposureBelowMinExposure()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7, minExposure: 4.0, maxExposure: 0.1)
+        );
+    }
+
+    [Fact]
+    public void Constructor_DefaultToneMapper_IsReinhard()
+    {
+        var camera = NBk7Camera();
+
+        Assert.Equal(ToneMapOperator.Reinhard, camera.ToneMapper);
+    }
+
+    [Fact]
+    public void Constructor_ExposesExplicitToneMapper()
+    {
+        var camera = new ThinLensCamera(
+            50.0,
+            2.8,
+            SellmeierGlass.NBk7,
+            toneMapper: ToneMapOperator.Aces
+        );
+
+        Assert.Equal(ToneMapOperator.Aces, camera.ToneMapper);
     }
 }

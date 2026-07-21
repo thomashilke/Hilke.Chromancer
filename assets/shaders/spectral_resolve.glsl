@@ -14,7 +14,8 @@ void main() {
 out vec4 FragColor;
 
 uniform sampler2D uSpectralXyz;
-uniform float uExposure; // already includes ThinLensCamera.SensorSensitivity
+uniform float uExposure; // camera.Lens.SensorExposureGain(): aperture light-gathering
+                          // factor (pi / (4 * N^2)) times exposure time * SensorSensitivity
 uniform int uToneMapOperator; // matches Rendering.ToneMapOperator: 0 = Reinhard, 1 = Aces
 uniform vec3 uChannelMagnification; // ThinLensCamera.RadialMagnification at R/G/B wavelengths
 uniform float uHalfFovYRadians;
@@ -80,11 +81,29 @@ float fieldAngle(vec2 ndc) {
     return atan(length(tanAngle));
 }
 
+// Rendering.ThinLensCamera.NaturalVignetting: natural (cos^4) radial illumination falloff,
+// a *radiometric* (linear-light) quantity -- MUST be folded into the sample before tone
+// mapping/the sRGB OETF (see resolveXyz), never multiplied onto the already display-encoded
+// output; a gamma-encoded color isn't linear light, so scaling it doesn't correspond to
+// reducing incident energy.
+float naturalVignetting(float fieldAngleRadians) {
+    float c = cos(fieldAngleRadians);
+    float c2 = c * c;
+    return c2 * c2;
+}
+
 void main() {
     ivec2 texSize = textureSize(uSpectralXyz, 0);
     vec2 uv = (gl_FragCoord.xy) / vec2(texSize);
     vec2 center = vec2(0.5);
     vec2 fromCenter = uv - center;
+
+    // Natural (cos^4) radial vignetting from the un-warped field angle at this pixel --
+    // computed once, shared by all three channel taps below (the physical sensor pixel's
+    // field angle doesn't depend on which wavelength-shifted sample approximates dispersion).
+    vec2 ndc = uv * 2.0 - 1.0;
+    float vignette = naturalVignetting(fieldAngle(ndc));
+    float gain = uExposure * vignette;
 
     // Thin-lens per-band dispersion, approximated as a 3-tap red/green/blue radial warp
     // (see the SpectralResolvePass doc comment): each channel samples the accumulated XYZ
@@ -95,16 +114,12 @@ void main() {
     vec3 xyzG = texture(uSpectralXyz, center + fromCenter * uChannelMagnification.g).rgb;
     vec3 xyzB = texture(uSpectralXyz, center + fromCenter * uChannelMagnification.b).rgb;
 
-    vec3 srgbR = resolveXyz(xyzR * uExposure, uToneMapOperator);
-    vec3 srgbG = resolveXyz(xyzG * uExposure, uToneMapOperator);
-    vec3 srgbB = resolveXyz(xyzB * uExposure, uToneMapOperator);
+    // Exposure + vignetting (both radiometric, linear-light gain) fold into the sample
+    // before resolveXyz's tone-map -> sRGB -> OETF chain -- never after.
+    vec3 srgbR = resolveXyz(xyzR * gain, uToneMapOperator);
+    vec3 srgbG = resolveXyz(xyzG * gain, uToneMapOperator);
+    vec3 srgbB = resolveXyz(xyzB * gain, uToneMapOperator);
     vec3 srgb = vec3(srgbR.r, srgbG.g, srgbB.b);
-
-    // Natural (cos^4) radial vignetting from the un-warped field angle at this pixel.
-    vec2 ndc = uv * 2.0 - 1.0;
-    float cosAngle = cos(fieldAngle(ndc));
-    float vignette = (cosAngle * cosAngle) * (cosAngle * cosAngle);
-    srgb *= vignette;
 
     FragColor = vec4(srgb, 1.0);
 }

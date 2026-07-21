@@ -49,12 +49,10 @@ public class CameraTests
     [Fact]
     public void ProjectionMatrix_MatchesHandComputedGLPerspective()
     {
-        var camera = new Camera(new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7))
-        {
-            FieldOfViewYRadians = MathF.PI / 3f,
-            NearPlane = 0.5f,
-            FarPlane = 250f,
-        };
+        // FieldOfViewYRadians/NearPlane are derived from the lens (not independently
+        // settable); only FarPlane is a free camera-level knob.
+        var lens = new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7, sensorHeightMm: 36.0);
+        var camera = new Camera(lens) { FarPlane = 250f };
         const float aspect = 16f / 9f;
 
         var expected = CreatePerspectiveGLReference(
@@ -68,12 +66,46 @@ public class CameraTests
     }
 
     [Fact]
-    public void ProjectionMatrix_DefaultFovNearFar_MatchThePlan()
+    public void FieldOfViewYRadians_DelegatesToLens()
+    {
+        var lens = new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7, sensorHeightMm: 24.0);
+        var camera = new Camera(lens);
+
+        Assert.Equal((float)lens.FieldOfViewYRadians, camera.FieldOfViewYRadians, 6);
+    }
+
+    [Fact]
+    public void FieldOfViewYRadians_TracksLensReassignment()
+    {
+        // Not cached at construction -- reassigning Lens (e.g. switching lenses at runtime)
+        // must immediately change the reported field of view.
+        var camera = new Camera(
+            new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7, sensorHeightMm: 24.0)
+        );
+        var telephotoFov = camera.FieldOfViewYRadians;
+
+        camera.Lens = new ThinLensCamera(24.0, 2.8, SellmeierGlass.NBk7, sensorHeightMm: 24.0);
+
+        // Shorter focal length -> wider field of view for the same sensor size.
+        Assert.True(camera.FieldOfViewYRadians > telephotoFov);
+    }
+
+    [Fact]
+    public void NearPlane_IsLensFocalLengthConvertedFromMillimetersToWorldUnits()
+    {
+        // Near plane is taken to be the physical lens/aperture plane: the eye sits at the
+        // sensor (see ThinLensCamera's "sensor at the focal plane" model), so the lens is
+        // exactly one focal length away -- 50mm -> 0.05 world units (1 unit = 1 meter).
+        var camera = new Camera(new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7));
+
+        Assert.Equal(0.05f, camera.NearPlane, 6);
+    }
+
+    [Fact]
+    public void ProjectionMatrix_DefaultFarPlane_MatchesThePlan()
     {
         var camera = new Camera(new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7));
 
-        Assert.Equal(MathF.PI / 4f, camera.FieldOfViewYRadians, 6);
-        Assert.Equal(0.1f, camera.NearPlane, 6);
         Assert.Equal(100f, camera.FarPlane, 6);
     }
 

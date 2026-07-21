@@ -9,7 +9,9 @@ namespace Rendering;
 /// draws a fullscreen-covering triangle (generated from <c>gl_VertexID</c> alone, no vertex
 /// buffer needed — same trick as the original hot-reload proof-of-concept pass), and
 /// resolves each pixel to a display color through the full camera/sensor chain: thin-lens
-/// per-band chromatic dispersion + natural vignetting, sensor-sensitivity-scaled exposure,
+/// per-band chromatic dispersion, aperture light-gathering + natural vignetting applied to
+/// the linear radiometric sample (before tone mapping — see
+/// <see cref="ThinLensCamera.SensorExposureGain"/>/<see cref="ThinLensCamera.NaturalVignetting"/>),
 /// a pluggable tone-map operator, CIE XYZ→linear-sRGB, then the sRGB OETF. See
 /// <see cref="SpectralResolve"/>/<see cref="ThinLensCamera"/>/<see cref="ToneMapping"/> for
 /// the GL-free reference of the identical per-pixel math. Per the feature plan, this is the
@@ -33,29 +35,23 @@ public sealed class SpectralResolvePass : IRenderPass
     private readonly Func<GLShaderProgram> _programProvider;
     private readonly GLVertexArray _vao;
     private readonly string _inputKey;
-    private readonly float _exposure;
-    private readonly ThinLensCamera _camera;
-    private readonly ToneMapOperator _toneMapper;
-    private readonly float _fieldOfViewYRadians;
+    private readonly Camera _camera;
+    private readonly Viewport _viewport;
 
     public SpectralResolvePass(
         GL gl,
         Func<GLShaderProgram> programProvider,
-        ThinLensCamera camera,
-        string inputKey = SpectralShadingPass.OutputKey,
-        float exposure = 1f,
-        ToneMapOperator toneMapper = ToneMapOperator.Reinhard,
-        float fieldOfViewYRadians = SpectralShadingPass.FieldOfViewYRadians
+        Camera camera,
+        Viewport viewport,
+        string inputKey = SpectralShadingPass.OutputKey
     )
     {
         _gl = gl ?? throw new ArgumentNullException(nameof(gl));
         _programProvider =
             programProvider ?? throw new ArgumentNullException(nameof(programProvider));
         _inputKey = inputKey ?? throw new ArgumentNullException(nameof(inputKey));
-        _camera = camera;
-        _exposure = exposure;
-        _toneMapper = toneMapper;
-        _fieldOfViewYRadians = fieldOfViewYRadians;
+        _camera = camera ?? throw new ArgumentNullException(nameof(camera));
+        _viewport = viewport;
         _vao = new GLVertexArray(gl);
     }
 
@@ -66,26 +62,23 @@ public sealed class SpectralResolvePass : IRenderPass
         var xyzTexture = context.GetInput<GLTexture>(_inputKey);
 
         GLFramebuffer.BindDefault(_gl);
-        _gl.Viewport(0, 0, (uint)context.FramebufferWidth, (uint)context.FramebufferHeight);
+        _gl.Viewport(_viewport.X, _viewport.Y, (uint)_viewport.Width, (uint)_viewport.Height);
         _gl.Disable(EnableCap.DepthTest);
 
-        var (magR, magG, magB) = _camera.ChannelMagnification();
-        var aspect =
-            context.FramebufferHeight > 0
-                ? (float)context.FramebufferWidth / context.FramebufferHeight
-                : 1f;
+        var (magR, magG, magB) = _camera.Lens.ChannelMagnification();
+        var aspect = _viewport.Height > 0 ? (float)_viewport.Width / _viewport.Height : 1f;
 
         var program = _programProvider();
         program.Use();
         xyzTexture.Bind(TextureUnit.Texture0);
         program.SetUniform("uSpectralXyz", 0);
-        program.SetUniform("uExposure", (float)_camera.EffectiveExposure(_exposure));
-        program.SetUniform("uToneMapOperator", (int)_toneMapper);
+        program.SetUniform("uExposure", (float)_camera.Lens.SensorExposureGain());
+        program.SetUniform("uToneMapOperator", (int)_camera.Lens.ToneMapper);
         program.SetUniform(
             "uChannelMagnification",
             new System.Numerics.Vector3((float)magR, (float)magG, (float)magB)
         );
-        program.SetUniform("uHalfFovYRadians", _fieldOfViewYRadians * 0.5f);
+        program.SetUniform("uHalfFovYRadians", _camera.FieldOfViewYRadians * 0.5f);
         program.SetUniform("uAspect", aspect);
 
         _vao.Bind();

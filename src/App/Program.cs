@@ -66,14 +66,43 @@ public class Program
         var illuminant = StandardIlluminants.D65(range);
         var reflectance = SpectralDistribution.Constant(range, 0.6);
 
+        // Auto-exposure: pick the exposure that maps the sphere's brightest possible point
+        // (cosTheta = 1, facing the light head-on) to sensor irradiance/luminance 1 --
+        // reuses the exact same per-band Lambertian formula the fragment shader evaluates
+        // per pixel. The lens's aperture (f/2.8 below) is a physical light-gathering factor
+        // independent of "exposure" (see ThinLensCamera.ApertureIrradianceFactor/
+        // SensorExposureGain) -- metering must account for it, exactly like a real camera's
+        // TTL exposure meter picks a shutter/ISO combination that compensates for whatever
+        // aperture is set, not one that assumes radiance passes straight through unscaled.
+        const double fNumber = 2.8;
+        var apertureIrradianceFactor = ThinLensCamera.ApertureIrradianceFactorForFNumber(fNumber);
+        var maxRadianceXyz = SpectralLambertianShading.Shade(illuminant, reflectance, 1.0, cmf);
+        var exposure =
+            maxRadianceXyz.Y > 0.0 ? 1.0 / (maxRadianceXyz.Y * apertureIrradianceFactor) : 1.0;
+
         var lens = new ThinLensCamera(
             focalLengthMm: 50.0,
-            fNumber: 2.8,
+            fNumber: fNumber,
             dispersion: SellmeierGlass.NBk7,
-            sensorSensitivity: 1.0
+            sensorSensitivity: 1.0,
+            exposure: exposure,
+            toneMapper: ToneMapOperator.Aces
         );
         var sceneCamera = new Camera(lens);
-        sceneCamera.Transform.Position = new Vector3(0f, 0f, 3f);
+
+        // The camera used to sit at a fixed distance under an arbitrary fixed 45° FOV
+        // (pre camera-lens-FOV refactor); FieldOfViewYRadians is now derived from the lens
+        // (a 50mm lens on a 24mm sensor gives ~27°, narrower than that old default), so keep
+        // the sphere at roughly its previous on-screen size by scaling distance by the same
+        // tan(halfFov) ratio the GL perspective projection itself uses to map object size to
+        // NDC (y_ndc = y / d / tan(halfFov) -- same distance/size relationship, different FOV).
+        const float previousFieldOfViewYRadians = MathF.PI / 4f;
+        const float previousCameraDistance = 3f;
+        var cameraDistance =
+            previousCameraDistance
+            * MathF.Tan(previousFieldOfViewYRadians * 0.5f)
+            / MathF.Tan(sceneCamera.FieldOfViewYRadians * 0.5f);
+        sceneCamera.Transform.Position = new Vector3(0f, 0f, cameraDistance);
 
         var (sphereVertices, sphereIndices) = SphereMeshGenerator.Create();
         var sphereMesh = new GLMesh(gl, sphereVertices, sphereIndices);
@@ -103,12 +132,6 @@ public class Program
 
         _shaderWatcher = new DirectoryWatcher(_assets, shadersDir);
 
-        // Auto-exposure: pick the exposure that maps the sphere's brightest possible point
-        // (cosTheta = 1, facing the light head-on) to luminance 1 -- reuses the exact same
-        // per-band Lambertian formula the fragment shader evaluates per pixel.
-        var maxRadianceXyz = SpectralLambertianShading.Shade(illuminant, reflectance, 1.0, cmf);
-        var exposure = maxRadianceXyz.Y > 0.0 ? (float)(1.0 / maxRadianceXyz.Y) : 1f;
-
         var scene = new Scene(range);
         scene.Entities.Add(new SceneEntity(sphereMesh, new LambertianMaterial(reflectance)));
         scene.Lights.Add(
@@ -129,14 +152,14 @@ public class Program
                 cmf
             )
         );
+        var viewport = new Viewport(
+            0,
+            0,
+            _renderHost.Window.FramebufferSize.X,
+            _renderHost.Window.FramebufferSize.Y
+        );
         _renderHost.Pipeline.AddPass(
-            new SpectralResolvePass(
-                gl,
-                () => _spectralResolveHandle!.Value,
-                lens,
-                exposure: exposure,
-                toneMapper: ToneMapOperator.Aces
-            )
+            new SpectralResolvePass(gl, () => _spectralResolveHandle!.Value, sceneCamera, viewport)
         );
         _input = new XInput2InputContext(_renderHost!.Window);
 
