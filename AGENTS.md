@@ -23,7 +23,7 @@ through Silk's bindings.
   * `dotnet sln add <path>` to bind projects.
   * `dotnet add reference <path>` to chain internal dependencies.
 - For moving and restructuring physical files, default to using standard system binaries like `mv`, `cp`, and `mkdir -p` instead of reading a file and printing it fresh into a new path.
-
+- Upon finishing an implementation task, format the code with `dotnet csharpier format` on created and modified files.
 
 ## Architecture & Data Flow
 
@@ -53,8 +53,9 @@ once initialized.
 ## Key Directories
 
 - `src/App/` — the executable entry point (`Program.cs`) and top-level
-  orchestration only; the XInput2 input backend and the spectral core
-  live in their own referenced library projects (see below).
+  orchestration only; the XInput2 input backend, spectral core, and
+  asset system each live in their own referenced library project (see
+  below).
 - `src/XInput2Input/` — custom Linux/X11 XInput2 input backend
   (`IInputContext`/`IMouse`/`IKeyboard` over raw `libX11`/`libXi`
   P/Invoke).
@@ -63,8 +64,13 @@ once initialized.
   wavelength sampling (`SpectralRange`), CIE 1931 color-matching
   functions + XYZ integration, complex IOR, and Fresnel equations.
   Namespace `Spectral`.
-- `tests/Spectral.Tests/` — xUnit tests for `src/Spectral`; the only
-  test project in the repo so far.
+- `src/Assets/` — hot-reload asset core: `AssetManager` (debounced
+  watch → reload → notify pipeline), `Handle<T>` stable indirection,
+  `IAssetImporter<T>`, a real `DirectoryWatcher` over
+  `FileSystemWatcher`, and a trivial `TextAssetImporter` proving the
+  pipeline end-to-end. Namespace `Assets`.
+- `tests/Spectral.Tests/`, `tests/Assets.Tests/` — xUnit test
+  projects, one per library, mirroring the `src/` project they cover.
 - `TestSDL.slnx` (repo root) — modern XML solution file, `/src/` and
   `/tests/` solution folders.
 
@@ -77,7 +83,7 @@ repo.
 dotnet build TestSDL.slnx          # build the solution
 dotnet run --project src/App       # run the app (opens an SDL window; requires an X11 display)
 dotnet build src/App/App.csproj    # build just the App project directly
-dotnet test TestSDL.slnx           # run the test suite (currently: tests/Spectral.Tests)
+dotnet test TestSDL.slnx           # run the test suite (Spectral.Tests, Assets.Tests)
 ```
 
 There is no lint/format command configured (no `.editorconfig`, no
@@ -146,11 +152,27 @@ analyzers/StyleCop referenced in `App.csproj`).
   refractive index and dielectric/conductor Fresnel reflectance.
 - `src/Spectral/Blackbody.cs` — Planck's law / Wien's law /
   Stefan-Boltzmann, from exact SI-2019 physical constants.
+- `src/Assets/AssetManager.cs` — debounced watch → reload → notify
+  core: path-keyed registry, per-path debounce window, and the
+  reload loop that keeps last-good values on importer failure.
+- `src/Assets/Handle.cs` — stable `Handle<T>` indirection consumers
+  hold instead of a raw value, so a reload updates every holder.
+- `src/Assets/IAssetImporter.cs` — the pluggable per-asset-kind import
+  contract (`T Import(string absolutePath)`), reused unchanged for
+  both cold load and hot reload.
+- `src/Assets/DirectoryWatcher.cs` — real `FileSystemWatcher` wrapper;
+  the only piece of the asset pipeline that touches the filesystem.
+- `src/Assets/TextAssetImporter.cs` — trivial importer proving the
+  watch → debounce → reload → notify pipeline end-to-end.
 - `tests/Spectral.Tests/` — xUnit tests validating the above against
   known physical references (D65 white point, Brewster's angle, total
   internal reflection, Stefan-Boltzmann law, ...).
+- `tests/Assets.Tests/` — xUnit tests for `src/Assets`: deterministic
+  fake-clock/fake-importer tests for the debounce/reload logic, plus
+  a real-`FileSystemWatcher`-on-a-real-temp-dir end-to-end test.
 - `src/App/App.csproj`, `src/XInput2Input/XInput2Input.csproj`,
-  `src/Spectral/Spectral.csproj` — project configs (see below).
+  `src/Spectral/Spectral.csproj`, `src/Assets/Assets.csproj` —
+  project configs (see below).
 - `TestSDL.slnx` — solution file.
 
 ## Runtime/Tooling Preferences
@@ -169,23 +191,38 @@ analyzers/StyleCop referenced in `App.csproj`).
   (`Silk.NET.Input`, `Silk.NET.Input.Sdl`, `Silk.NET.OpenGL`,
   `Silk.NET.SDL`, `Silk.NET.Windowing`, `Silk.NET.Windowing.Sdl`) —
   pulled via NuGet, no vendored native SDL binaries in-repo. `Spectral`
-  has no external package dependencies (BCL only: `System.Numerics`
-  for complex Fresnel math).
+  and `Assets` have no external package dependencies beyond BCL
+  (`System.Numerics` for complex Fresnel math; `System.IO.FileSystemWatcher`
+  for asset hot-reload).
 
 ## Testing & QA
 
-**xUnit**, via `tests/Spectral.Tests/` (the only test project so far;
-`src/App` and `src/XInput2Input` have no tests). Run the whole suite
-with `dotnet test TestSDL.slnx` or target the project directly:
+**xUnit**, via `tests/Spectral.Tests/` and `tests/Assets.Tests/` (the
+only two test projects so far; `src/App` and `src/XInput2Input` have
+no tests). Run the whole suite with `dotnet test TestSDL.slnx`, or
+target a project directly, e.g.
 `dotnet test tests/Spectral.Tests/Spectral.Tests.csproj`. There is no
 `.github/workflows` or other CI config yet — tests run locally only.
-Tests validate against known physical references rather than golden
-values: e.g. CIE D65 integrates to its published xy chromaticity
-(0.3127, 0.3290), Fresnel reflectance matches closed-form results at
-normal incidence/Brewster's angle/total internal reflection, and
-Planck's law numerically integrates to the closed-form
+
+`Spectral` tests validate against known physical references rather
+than golden values: e.g. CIE D65 integrates to its published xy
+chromaticity (0.3127, 0.3290), Fresnel reflectance matches closed-form
+results at normal incidence/Brewster's angle/total internal
+reflection, and Planck's law numerically integrates to the closed-form
 Stefan-Boltzmann law. Follow this pattern — a physically-grounded
 assertion, not just a recorded snapshot — for new `Spectral` tests.
+
+`Assets` tests split by determinism: `AssetManagerTests` inject a fake
+clock and fake `IAssetImporter<T>` so debounce-window/coalescing/
+failure-handling behavior is asserted exactly with no real time or
+disk I/O (fast, never flaky); `DirectoryWatcherEndToEndTests` uses a
+real `FileSystemWatcher` on a real temp directory with a
+bounded-timeout polling loop (never a fixed `Thread.Sleep` assertion)
+to prove the actual OS-level watch path also works. Keep new
+hot-reload tests on this same split — deterministic logic tests plus
+one bounded real-filesystem smoke test — rather than asserting timing
+precisely against a real watcher.
+
 When adding a project's first test project, scaffold it with
 `dotnet new xunit` and wire it up with `dotnet sln add`/
 `dotnet add reference` per the Tool Selection & Strategy rules above,

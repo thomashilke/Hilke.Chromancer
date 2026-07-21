@@ -180,7 +180,7 @@ src/
       Validate against known references (D65 illuminant integrates to its
       published XYZ/xy chromaticity; a blackbody spot-check against Planck's
       law).
-- [ ] **`Assets` core, proven on a trivial asset type.** `AssetManager`,
+- [x] **`Assets` core, proven on a trivial asset type.** `AssetManager`,
       `Handle<T>`, debounced per-root `FileSystemWatcher`, `IAssetImporter<T>`
       interface. Wire up a throwaway text-file importer end-to-end first to
       prove the watch → debounce → reload → notify path works before any GPU
