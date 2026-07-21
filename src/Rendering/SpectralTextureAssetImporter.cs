@@ -1,9 +1,9 @@
 using System;
-using Rendering;
+using Assets;
 using Silk.NET.OpenGL;
 using Spectral;
 
-namespace Assets;
+namespace Rendering;
 
 /// <summary>
 /// Imports a color image, upsamples it to a per-texel Jakob-Hanika spectral-reflectance

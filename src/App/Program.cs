@@ -15,9 +15,7 @@ public class Program
     private static RenderHost? _renderHost;
     private static XInput2InputContext? _input;
     private static AssetManager? _assets;
-    private static DirectoryWatcher? _shaderWatcher;
-    private static Handle<GLShaderProgram>? _spectralShadingHandle;
-    private static Handle<GLShaderProgram>? _spectralResolveHandle;
+    private static ShaderService? _shaderService;
 
     public static void Main(string[] args)
     {
@@ -44,16 +42,11 @@ public class Program
     }
 
     /// <summary>Fires while the window is about to close but the GL context is still
-    /// alive — releases every GL-owned resource <see cref="OnLoad"/> created outside the
+    /// alive — releases the GL-owned resources <see cref="OnLoad"/> created outside the
     /// pipeline (the pipeline's own passes are disposed by <see cref="Rendering.RenderHost"/>
     /// itself at the same point). Disposing these after <see cref="RenderHost.Run"/>
     /// returns is too late: by then the native context is already torn down.</summary>
-    private static void OnClosing()
-    {
-        _shaderWatcher?.Dispose();
-        _spectralShadingHandle?.Value.Dispose();
-        _spectralResolveHandle?.Value.Dispose();
-    }
+    private static void OnClosing() => _shaderService?.Dispose();
 
     private static void OnScroll(IMouse mouse, ScrollWheel scrollWheel)
     {
@@ -70,6 +63,7 @@ public class Program
             Console.WriteLine($"[hot-reload] FAILED to reload {path}:\n{ex.Message}");
 
         var shadersDir = Path.Combine(FindRepoRoot(), "assets", "shaders");
+        _shaderService = new ShaderService(gl, _assets, shadersDir);
 
         var range = SpectralRange.Default;
         var cmf = CieObserver.Resample(range);
@@ -122,26 +116,6 @@ public class Program
             _renderHost.Window.FramebufferSize.Y
         );
 
-        var shadingShaderPath = Path.Combine(shadersDir, "spectral_shading.glsl");
-        _spectralShadingHandle = _assets.Load(shadingShaderPath, new ShaderAssetImporter(gl));
-        var previousShadingProgram = _spectralShadingHandle.Value;
-        _spectralShadingHandle.Reloaded += program =>
-        {
-            previousShadingProgram.Dispose();
-            previousShadingProgram = program;
-        };
-
-        var resolveShaderPath = Path.Combine(shadersDir, "spectral_resolve.glsl");
-        _spectralResolveHandle = _assets.Load(resolveShaderPath, new ShaderAssetImporter(gl));
-        var previousResolveProgram = _spectralResolveHandle.Value;
-        _spectralResolveHandle.Reloaded += program =>
-        {
-            previousResolveProgram.Dispose();
-            previousResolveProgram = program;
-        };
-
-        _shaderWatcher = new DirectoryWatcher(_assets, shadersDir);
-
         var scene = new Scene(range);
         scene.Entities.Add(new SceneEntity(sphereMesh, new LambertianMaterial(reflectance)));
         scene.Lights.Add(
@@ -153,14 +127,7 @@ public class Program
         );
 
         _renderHost.Pipeline.AddPass(
-            new SpectralShadingPass(
-                gl,
-                () => _spectralShadingHandle!.Value,
-                spectralTarget,
-                scene,
-                sceneCamera,
-                cmf
-            )
+            new SpectralShadingPass(gl, _shaderService, spectralTarget, scene, sceneCamera, cmf)
         );
         var viewport = new Viewport(
             0,
@@ -169,7 +136,7 @@ public class Program
             _renderHost.Window.FramebufferSize.Y
         );
         _renderHost.Pipeline.AddPass(
-            new SpectralResolvePass(gl, () => _spectralResolveHandle!.Value, sceneCamera, viewport)
+            new SpectralResolvePass(gl, _shaderService, sceneCamera, viewport)
         );
         _input = new XInput2InputContext(_renderHost!.Window);
 

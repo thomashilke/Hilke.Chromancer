@@ -1,8 +1,8 @@
 using System;
-using Rendering;
+using Assets;
 using Silk.NET.OpenGL;
 
-namespace Assets;
+namespace Rendering;
 
 /// <summary>
 /// Imports a 3D model file's first mesh (see <see cref="AssimpMeshSource"/>, backed by

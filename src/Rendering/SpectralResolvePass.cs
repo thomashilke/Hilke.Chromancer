@@ -1,4 +1,5 @@
 using System;
+using Assets;
 using Silk.NET.OpenGL;
 
 namespace Rendering;
@@ -31,8 +32,12 @@ namespace Rendering;
 /// </summary>
 public sealed class SpectralResolvePass : IRenderPass
 {
+    /// <summary>Shader loaded via <see cref="IShaderService"/>, relative to its shaders
+    /// directory. Matches <c>assets/shaders/spectral_resolve.glsl</c>.</summary>
+    private const string ShaderRelativePath = "spectral_resolve.glsl";
+
     private readonly GL _gl;
-    private readonly Func<GLShaderProgram> _programProvider;
+    private readonly Handle<GLShaderProgram> _program;
     private readonly GLVertexArray _vao;
     private readonly string _inputKey;
     private readonly Camera _camera;
@@ -40,15 +45,16 @@ public sealed class SpectralResolvePass : IRenderPass
 
     public SpectralResolvePass(
         GL gl,
-        Func<GLShaderProgram> programProvider,
+        IShaderService shaders,
         Camera camera,
         Viewport viewport,
         string inputKey = SpectralShadingPass.OutputKey
     )
     {
         _gl = gl ?? throw new ArgumentNullException(nameof(gl));
-        _programProvider =
-            programProvider ?? throw new ArgumentNullException(nameof(programProvider));
+        _program = (shaders ?? throw new ArgumentNullException(nameof(shaders))).Load(
+            ShaderRelativePath
+        );
         _inputKey = inputKey ?? throw new ArgumentNullException(nameof(inputKey));
         _camera = camera ?? throw new ArgumentNullException(nameof(camera));
         _viewport = viewport;
@@ -68,7 +74,7 @@ public sealed class SpectralResolvePass : IRenderPass
         var (magR, magG, magB) = _camera.Lens.ChannelMagnification();
         var aspect = _viewport.Height > 0 ? (float)_viewport.Width / _viewport.Height : 1f;
 
-        var program = _programProvider();
+        var program = _program.Value;
         program.Use();
         xyzTexture.Bind(TextureUnit.Texture0);
         program.SetUniform("uSpectralXyz", 0);

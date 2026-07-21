@@ -1,9 +1,9 @@
 using System;
 using System.IO;
-using Rendering;
+using Assets;
 using Silk.NET.OpenGL;
 
-namespace Assets;
+namespace Rendering;
 
 /// <summary>
 /// Imports a single-file GLSL shader (see <see cref="GlslShaderSource"/> for the

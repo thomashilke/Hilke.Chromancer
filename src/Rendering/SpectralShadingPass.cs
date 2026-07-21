@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Assets;
 using Silk.NET.OpenGL;
 using Spectral;
 
@@ -22,6 +23,10 @@ public sealed class SpectralShadingPass : IRenderPass
 {
     public const string OutputKey = "SpectralXyz";
 
+    /// <summary>Shader loaded via <see cref="IShaderService"/>, relative to its shaders
+    /// directory. Matches <c>assets/shaders/spectral_shading.glsl</c>.</summary>
+    private const string ShaderRelativePath = "spectral_shading.glsl";
+
     /// <summary>Upper bound on <see cref="Scene.Lights"/> contributions summed per pixel —
     /// matches <c>MAX_LIGHTS</c> in <c>spectral_shading.glsl</c>. Extra lights beyond this
     /// bound are silently dropped, same "fixed N, not general" prototype style already used
@@ -29,7 +34,7 @@ public sealed class SpectralShadingPass : IRenderPass
     private const int MaxLights = 4;
 
     private readonly GL _gl;
-    private readonly Func<GLShaderProgram> _programProvider;
+    private readonly Handle<GLShaderProgram> _program;
     private readonly RenderTarget _target;
     private readonly Scene _scene;
     private readonly Camera _camera;
@@ -40,7 +45,7 @@ public sealed class SpectralShadingPass : IRenderPass
 
     public SpectralShadingPass(
         GL gl,
-        Func<GLShaderProgram> programProvider,
+        IShaderService shaders,
         RenderTarget target,
         Scene scene,
         Camera camera,
@@ -48,8 +53,9 @@ public sealed class SpectralShadingPass : IRenderPass
     )
     {
         _gl = gl ?? throw new ArgumentNullException(nameof(gl));
-        _programProvider =
-            programProvider ?? throw new ArgumentNullException(nameof(programProvider));
+        _program = (shaders ?? throw new ArgumentNullException(nameof(shaders))).Load(
+            ShaderRelativePath
+        );
         _target = target ?? throw new ArgumentNullException(nameof(target));
         _scene = scene ?? throw new ArgumentNullException(nameof(scene));
         _camera = camera ?? throw new ArgumentNullException(nameof(camera));
@@ -77,7 +83,7 @@ public sealed class SpectralShadingPass : IRenderPass
         var aspect = _target.Height > 0 ? (float)_target.Width / _target.Height : 1f;
         var projection = _camera.ProjectionMatrix(aspect);
 
-        var program = _programProvider();
+        var program = _program.Value;
         program.Use();
         program.SetUniform("uXBar", _xBar);
         program.SetUniform("uYBar", _yBar);

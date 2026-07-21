@@ -1,6 +1,5 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="..\Rendering\Rendering.csproj" />
     <ProjectReference Include="..\Spectral\Spectral.csproj" />
   </ItemGroup>
 
