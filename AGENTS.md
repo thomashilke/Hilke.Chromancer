@@ -15,6 +15,16 @@ this information directly. It is a prototype/demo, not a shipped
 product. The rendering infrastructure uses OpenGL 4.6, accessed
 through Silk's bindings.
 
+## Tool Selection & Strategy
+- NEVER manually rewrite or regenerate `.sln`, `.slnx`, or `.csproj` files to manage dependencies or projects. 
+- ALWAYS leverage native platform CLI tools via the bash environment tool when available.
+- For C# / .NET project management, strictly use:
+  * `dotnet new <template>` to initialize components.
+  * `dotnet sln add <path>` to bind projects.
+  * `dotnet add reference <path>` to chain internal dependencies.
+- For moving and restructuring physical files, default to using standard system binaries like `mv`, `cp`, and `mkdir -p` instead of reading a file and printing it fresh into a new path.
+
+
 ## Architecture & Data Flow
 
 ```
