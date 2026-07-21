@@ -56,7 +56,8 @@ flowchart TB
     subgraph Rendering["src/Rendering"]
         GL["Silk.NET.OpenGL wrapper\n(buffers, textures, programs)"]
         Passes["Ordered pass list\n(explicit read/write resources)"]
-        Resolve["XYZ -> exposure ->\nlinear sRGB -> OETF"]
+        Camera["Thin-lens camera:\nfocal length, aperture,\nper-band dispersion"]
+        Resolve["Camera (lens+sensor) ->\nexposure -> tone-map ->\nlinear sRGB -> OETF"]
     end
 
     subgraph Materials["src/Materials"]
@@ -65,18 +66,28 @@ flowchart TB
         Micro["Microscopic:\nKirchhoff / wave-optics\ndiffraction BRDF"]
     end
 
+    subgraph UI["src/UI"]
+        ImGuiOverlay["Silk.NET ImGui overlay"]
+        Params["Live parameter store\n(camera + material knobs)"]
+    end
+
     Loop --> IC
     Loop --> Mgr
     Watcher --> Mgr
     Importers --> Mgr
     Mgr --> GL
     Loop --> Passes
+    Loop --> ImGuiOverlay
     Passes --> GL
     Spectral --> Materials
-    Spectral --> Resolve
+    Spectral --> Camera
+    Camera --> Resolve
     Materials --> Passes
     Passes --> Resolve
     IC --> Loop
+    ImGuiOverlay --> Params
+    Params --> Camera
+    Params --> Materials
 ```
 
 ### Spectral core (`src/Spectral`)
@@ -160,6 +171,37 @@ flowchart TB
   `RenderTarget`s can reallocate at the new size; screen-only passes (like
   `ClearScreenPass`) ignore it.
 
+### Camera & sensor (`src/Rendering`)
+
+- **Thin lens, scene at infinity.** Focal length `f` and aperture (f-number,
+  `N = f / diameter`) define an idealized thin lens; the scene is approximated
+  as infinitely far away so the sensor plane sits exactly at the lens's focal
+  distance and every ray is nominally in perfect focus — no depth-of-field
+  solve needed for out-of-focus scene content, only for the lens itself.
+- **Per-band dispersion.** The lens's refractive index `n(λ)` is modeled with
+  the Sellmeier equation (`n² - 1 = Σ Bᵢλ² / (λ² - Cᵢ)`, the standard
+  optical-glass dispersion formula published coefficients are fit against —
+  e.g. N-BK7, SF11) or, when only a lens's nd/Abbe-number spec is known, its
+  simpler two-term Cauchy approximation (`n(λ) ≈ A + B/λ²`); either is
+  resampled onto the render's wavelength bins the same way
+  `Spectral.ComplexIor` already resamples imported n(λ)/k(λ) tables. That
+  per-band `n(λ)` drives the lens's effective focal length per band (the
+  thin-lens maker's equation), so the same scene point lands at a slightly
+  different sensor pixel per wavelength. Accumulating the existing N-band
+  loop through that *per-band* lens offset (rather than a single achromatic
+  sample) is what produces plausible color fringing and radial vignetting
+  without a real ray-traced lens simulation.
+- **Sensor sensitivity.** A single scalar (or, later, a spectral responsivity
+  curve) gain applied before the tone mapper — the sensor-side analogue of
+  ISO — feeding the same `exposure` term the current resolve pass already
+  has, not a separate code path.
+- **Pluggable tone mapper.** The resolve pass's fixed sRGB-OETF-only step
+  becomes `exposure -> tone-map operator -> linear sRGB -> OETF`; at least
+  Reinhard and ACES (filmic) curves, selectable at runtime, validated against
+  their published reference curves on a synthetic HDR test ramp — the same
+  "validate against known references" discipline the rest of `Spectral` and
+  `Rendering` already follow.
+
 ### Geometry
 Geometry meshes are typically indexed, and can have more or less any
 vertex format, with at least space coordinates. Typical vertex
@@ -196,6 +238,27 @@ be compared side by side on the same geometry:
   same spectral core. This is the experimental payload the whole plan is
   in service of; expect it to be revised as models are tried.
 
+### Parameter UI (`src/UI`)
+
+- **Silk.NET ImGui overlay**, drawn as the last thing each frame (after the
+  scene/resolve passes, before the buffer swap), sharing the render loop's
+  existing GL context rather than opening a second one.
+- **A live parameter store**, not per-widget global mutable state: a small
+  plain-data type holding every experiment-facing knob (camera focal
+  length/aperture/dispersion strength, sensor sensitivity, tone-mapper choice
+  and its parameters, and — as later `Materials` steps land — per-layer
+  roughness/IOR-preset selection). Shading/resolve passes read it once per
+  frame the same way they already read a `Handle<T>` from `Assets` — no
+  restart, no recompilation, matching the plan's hot-reload philosophy even
+  though nothing here touches disk.
+- **Input routing.** `XInput2Input` is a raw XInput2 backend that bypasses
+  SDL's own input handling entirely (see the architecture diagram); ImGui's
+  Silk.NET binding expects to own mouse/keyboard IO the normal way. The
+  overlay needs an explicit priority rule — e.g. "if ImGui's IO says a widget
+  is hovered/active this frame, XInput2-driven camera/scene navigation is
+  suppressed for that frame" — instead of both consumers fighting over the
+  same physical device events.
+
 ### Project layout
 
 Following the existing convention (`App` = orchestration only, everything
@@ -207,8 +270,9 @@ src/
   XInput2Input/   (existing) X11/XInput2 input backend
   Spectral/       units, wavelength sampling, CIE CMFs, complex IOR, Fresnel
   Assets/         file watcher, AssetManager, Handle<T>, importers
-  Rendering/      GL resource wrappers, pass list, spectral resolve
+  Rendering/      GL resource wrappers, pass list, camera/sensor model, spectral resolve
   Materials/      macro/meso/micro BRDF implementations (depends on Spectral + Rendering)
+  UI/             Silk.NET ImGui overlay + live parameter store (depends on Rendering, Spectral, Materials)
 ```
 
 ## Implementation Checklist
@@ -245,6 +309,35 @@ src/
       loop producing CIE XYZ; resolve pass (exposure → linear sRGB → OETF).
       Validate on a single Lambertian sphere under a known illuminant:
       output chromaticity should match the expected value analytically.
+- [ ] **Thin-lens camera & sensor model.** Extend the resolve pass with an
+      idealized thin lens (focal length + aperture/f-number; scene at
+      infinity so the sensor sits exactly at the focal plane) whose glass is
+      modeled with the Sellmeier dispersion equation — falling back to its
+      simpler Cauchy approximation when only nd/Abbe-number data is
+      available — for `n(λ)`, reusing the same per-band resampling
+      `Spectral.ComplexIor` already does for material IORs, so each spectral
+      band focuses through a slightly different effective focal
+      length/offset — producing plausible chromatic fringing and radial
+      vignetting from the existing per-band loop rather than a single
+      achromatic sample. Add sensor sensitivity (an ISO-like gain feeding
+      `exposure`) and a pluggable tone-mapping operator (at least Reinhard
+      and ACES) in place of the skeleton's direct OETF. Validate: Sellmeier
+      coefficients for a known glass (e.g. N-BK7) reproduce its published
+      nd/Abbe number; an on-axis point stays sharp and un-fringed at the
+      lens's design wavelength and visibly disperses off-axis; each tone
+      mapper reproduces its published reference curve on a synthetic HDR
+      test ramp.
+- [ ] **Runtime parameter UI (Silk.NET ImGui).** Wire a Silk.NET ImGui
+      overlay into the render loop as its own pass, backed by a live
+      parameter store (camera focal length/aperture/dispersion, sensor
+      sensitivity, tone-mapper choice/params today; material knobs as later
+      `Materials` steps land) that shading/resolve passes read every frame —
+      no restart, no recompile. Resolve the input-routing conflict between
+      `XInput2Input`'s raw device events and ImGui's own IO capture (widget
+      interaction must suppress camera/scene navigation that frame, not
+      fight over the same events). Verify by dragging the aperture/focal-
+      length/tone-mapper controls live and seeing the on-screen
+      dispersion/vignetting/tone-mapping response change with no restart.
 - [ ] **Macroscopic BRDF.** GGX/Beckmann microfacet model with per-band
       Fresnel from complex IOR; validate dielectric and conductor presets
       (e.g. gold, copper) against tabulated n/k data and expected Fresnel
@@ -258,6 +351,6 @@ src/
       case (e.g. diffraction-grating peak angles from the grating equation,
       or a known thin-film interference color) before trusting it visually.
 - [ ] **Comparative experiment harness.** One scene, one surface, runtime
-      toggle between macro/meso/micro layers (reusing the existing
-      `XInput2Input` context for live parameter tweaking) — the actual
-      deliverable this plan exists to reach.
+      toggle between macro/meso/micro layers via the parameter UI (camera
+      navigation stays on `XInput2Input`) — the actual deliverable this plan
+      exists to reach.
