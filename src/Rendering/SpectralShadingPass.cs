@@ -151,6 +151,7 @@ public sealed class SpectralShadingPass : IRenderPass
             }
         }
 
+        _target.Resolve();
         context.SetOutput(OutputKey, _target.Color);
     }
 

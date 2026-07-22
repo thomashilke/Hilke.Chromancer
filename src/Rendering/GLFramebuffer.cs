@@ -82,6 +82,38 @@ public sealed class GLFramebuffer : IDisposable
             throw new InvalidOperationException($"Framebuffer incomplete: {status}");
     }
 
+    /// <summary>Resolves this (possibly multisample) framebuffer into <paramref name="destination"/>
+    /// via <c>glBlitFramebuffer</c> -- the GL-mandated way to turn a multisample color/depth
+    /// attachment into an ordinary single-sample texture a later pass can `texture()`-sample
+    /// or mipmap (see <see cref="GLTexture.SetImage2DMultisample"/>'s doc comment: neither is
+    /// legal directly on a <c>GL_TEXTURE_2D_MULTISAMPLE</c> image). Source and destination
+    /// rects are identical (same <paramref name="width"/>/<paramref name="height"/> on both
+    /// sides) -- an MSAA resolve, not a resize blit -- so <see cref="BlitFramebufferFilter.Nearest"/>
+    /// is used unconditionally: GL requires it whenever <paramref name="mask"/> includes
+    /// depth/stencil, and it's a no-op for same-size color blits anyway (the multisample-&gt;
+    /// single-sample box filter is implicit in the blit itself, not driven by this
+    /// parameter).</summary>
+    public void ResolveTo(GLFramebuffer destination, int width, int height, ClearBufferMask mask)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(destination);
+
+        _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, _handle);
+        _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, destination._handle);
+        _gl.BlitFramebuffer(
+            0,
+            0,
+            width,
+            height,
+            0,
+            0,
+            width,
+            height,
+            mask,
+            BlitFramebufferFilter.Nearest
+        );
+    }
+
     private void ThrowIfDisposed()
     {
         if (_disposed)

@@ -99,6 +99,43 @@ public sealed class GLTexture : IDisposable
         }
     }
 
+    /// <summary>Allocates (but never uploads pixels to -- multisample images have no CPU
+    /// upload path) a multisample 2D image. <see cref="Target"/> must be
+    /// <see cref="TextureTarget.Texture2DMultisample"/>; used for <see cref="RenderTarget"/>'s
+    /// MSAA color/depth attachments, the actual target <see cref="SpectralShadingPass"/>
+    /// rasterizes entities into before <see cref="RenderTarget.Resolve"/> box-filters them
+    /// down to an ordinary single-sample texture (`texture()` sampling and
+    /// <see cref="GenerateMipmaps"/> are both illegal directly on a multisample image).
+    /// <paramref name="fixedSampleLocations"/> true keeps every attachment on this texture
+    /// using the same per-pixel sample layout -- required so a multisample color and depth
+    /// attachment in the same framebuffer resolve consistently.</summary>
+    public void SetImage2DMultisample(
+        int width,
+        int height,
+        InternalFormat internalFormat,
+        uint samples,
+        bool fixedSampleLocations = true
+    )
+    {
+        ThrowIfDisposed();
+        if (Target != TextureTarget.Texture2DMultisample)
+            throw new InvalidOperationException(
+                $"{nameof(SetImage2DMultisample)} requires Target == TextureTarget.Texture2DMultisample."
+            );
+
+        Bind();
+        _gl.TexImage2DMultisample(
+            Target,
+            samples,
+            internalFormat,
+            (uint)width,
+            (uint)height,
+            fixedSampleLocations
+        );
+        Width = width;
+        Height = height;
+    }
+
     /// <summary>Computes the full mip chain from level 0 via GL's hardware box-filter
     /// downsample (<c>glGenerateMipmap</c>) — <see cref="AutoExposurePass"/>'s cheap
     /// per-frame "average the whole framebuffer" trick: level 0's average color/luminance
