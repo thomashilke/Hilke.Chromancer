@@ -17,7 +17,7 @@ public sealed class Camera
     /// to turn <see cref="Hilke.Chromancer.Rendering.ThinLensCamera.FocalLengthMm"/> (mm) into world units.</summary>
     private const double MillimetersPerWorldUnit = 1000.0;
 
-    public Transform Transform { get; } = new();
+    public Transform Transform { get; set; } = new();
     public ThinLensCamera Lens { get; set; }
 
     /// <summary>Vertical field of view, deduced from the lens — see <see

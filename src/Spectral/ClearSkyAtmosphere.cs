@@ -38,7 +38,7 @@ public sealed class ClearSkyAtmosphere
     {
         Range = range;
         // Bruneton's reference default ground albedo.
-        GroundAlbedo = groundAlbedo ?? SpectralDistribution.Constant(range, 0.1);
+        GroundAlbedo = groundAlbedo ?? SpectralDistribution.Constant(range, 0.5);
         if (GroundAlbedo.Range != range)
             throw new ArgumentException("groundAlbedo must share range.", nameof(groundAlbedo));
 

@@ -214,15 +214,14 @@ public class Program
 
         var lambertianFamily = new LambertianMaterial(_shaderService);
         var scene = new Scene(range);
-        scene.Entities.Add(
-            new SceneEntity(
-                sphereMesh,
-                new MaterialInstance<LambertianMaterial.Parameters>(
-                    lambertianFamily,
-                    new LambertianMaterial.Parameters(reflectance)
-                )
+        var sphereEntity = new SceneEntity(
+            sphereMesh,
+            new MaterialInstance<LambertianMaterial.Parameters>(
+                lambertianFamily,
+                new LambertianMaterial.Parameters(reflectance)
             )
         );
+        scene.Entities.Add(sphereEntity);
 
         // Gold's measured normal-incidence reflectance (F0), linear light -- the widely
         // cited RGB approximation from Real-Time Rendering 4th ed.'s metal F0 table.
@@ -238,6 +237,28 @@ public class Program
         );
 
         var metallicRoughnessFamily = new MetallicRoughnessMaterial(_shaderService);
+
+        var meshAssetImporter = new MeshAssetImporter(gl);
+        var meshesDir = Path.Combine(FindRepoRoot(), "assets", "meshes");
+        var toolMesh = _assets.Load<GLMesh>(Path.Combine(meshesDir, "tool.stl"), meshAssetImporter);
+
+        scene.Entities.Add(
+            new SceneEntity(
+                toolMesh.Value,
+                new MaterialInstance<MetallicRoughnessMaterial.Parameters>(
+                    metallicRoughnessFamily,
+                    new MetallicRoughnessMaterial.Parameters(
+                        goldReflectance,
+                        Metallic: 1.0,
+                        Roughness: 0.0
+                    )
+                )
+            )
+            {
+                Transform = new Transform() { Scale = new Vector3(0.05f, 0.05f, 0.05f) },
+            }
+        );
+
         var metallicEntity = new SceneEntity(
             sphereMesh,
             new MaterialInstance<MetallicRoughnessMaterial.Parameters>(
@@ -245,7 +266,7 @@ public class Program
                 new MetallicRoughnessMaterial.Parameters(
                     goldReflectance,
                     Metallic: 1.0,
-                    Roughness: 0.1
+                    Roughness: 0.0
                 )
             )
         );

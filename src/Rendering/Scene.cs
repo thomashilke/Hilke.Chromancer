@@ -18,7 +18,7 @@ namespace Hilke.Chromancer.Rendering;
 /// </summary>
 public sealed class SceneEntity
 {
-    public Transform Transform { get; } = new();
+    public Transform Transform { get; set; } = new();
     public GLMesh Mesh { get; }
     public IMaterial Material { get; set; }
 

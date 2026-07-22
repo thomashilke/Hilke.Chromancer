@@ -144,7 +144,7 @@ public sealed class TurntableCameraController
 
         if (button == MouseButton.Left)
             state.Orbiting = true;
-        else if (button == MouseButton.Middle)
+        else if (button == MouseButton.Right)
             state.Panning = true;
     }
 
@@ -158,7 +158,7 @@ public sealed class TurntableCameraController
 
         if (button == MouseButton.Left)
             state.Orbiting = false;
-        else if (button == MouseButton.Middle)
+        else if (button == MouseButton.Right)
             state.Panning = false;
     }
 
@@ -186,7 +186,7 @@ public sealed class TurntableCameraController
             // Screen Y grows downward; dragging down tips the view down, i.e. lowers
             // elevation.
             ElevationRadians = Math.Clamp(
-                ElevationRadians - delta.Y * OrbitRadiansPerPixel,
+                ElevationRadians + delta.Y * OrbitRadiansPerPixel,
                 MinElevationRadians,
                 MaxElevationRadians
             );
