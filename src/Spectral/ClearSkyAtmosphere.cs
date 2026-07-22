@@ -14,10 +14,11 @@ namespace Hilke.Chromancer.Spectral;
 /// view-to-sun azimuth matters. All ray marching builds its own local 3D frame internally
 /// (<see cref="Vec3d"/>), invisible to callers.
 ///
-/// Construction eagerly precomputes two lookup tables (<see cref="TransmittanceLut"/>,
-/// <see cref="MultipleScatteringLut"/>) so every subsequent <see cref="Transmittance"/>/
-/// <see cref="SkyRadiance"/> call is a bilinear-interpolated lookup plus a single ray march,
-/// not a re-integration from scratch.
+/// Construction is cheap: the two lookup tables it depends on
+/// (<see cref="TransmittanceLut"/>, <see cref="MultipleScatteringLut"/>) are built lazily,
+/// on the first <see cref="Transmittance"/>/<see cref="SkyRadiance"/> call, so every
+/// subsequent call is a bilinear-interpolated lookup plus a single ray march, not a
+/// re-integration from scratch.
 /// </summary>
 public sealed class ClearSkyAtmosphere
 {
@@ -30,8 +31,8 @@ public sealed class ClearSkyAtmosphere
 
     private readonly SpectralDistribution _rayleighCoefficient;
     private readonly SpectralDistribution _ozoneAbsorptionAtPeak;
-    private readonly TransmittanceLut _transmittanceLut;
-    private readonly MultipleScatteringLut _multipleScatteringLut;
+    private readonly Lazy<TransmittanceLut> _transmittanceLut;
+    private readonly Lazy<MultipleScatteringLut> _multipleScatteringLut;
 
     public ClearSkyAtmosphere(SpectralRange range, SpectralDistribution? groundAlbedo = null)
     {
@@ -46,17 +47,25 @@ public sealed class ClearSkyAtmosphere
             EarthAtmosphereSpectra.OzoneCrossSection(range)
             * AtmosphereMedium.OzoneMaxNumberDensityM3;
 
-        _transmittanceLut = TransmittanceLut.Build(
-            range,
-            _rayleighCoefficient,
-            _ozoneAbsorptionAtPeak
+        // Both LUTs are expensive single-threaded ray marches (the multiple-scattering
+        // table alone takes several seconds at the renderer's default 32-band range) --
+        // built lazily, on first Transmittance()/SkyRadiance() call, so constructing a
+        // ClearSkyAtmosphere is itself cheap. Rendering.AtmosphereGpuBaker reimplements
+        // this identical physics as a GLSL compute shader for the app's actual visual bake
+        // path (see its doc comment); this CPU model stays the tested physical reference
+        // (Spectral.Tests) and backs the one remaining cheap CPU call site,
+        // DirectSunIrradiance (a single Transmittance() lookup).
+        _transmittanceLut = new Lazy<TransmittanceLut>(() =>
+            TransmittanceLut.Build(range, _rayleighCoefficient, _ozoneAbsorptionAtPeak)
         );
-        _multipleScatteringLut = MultipleScatteringLut.Build(
-            range,
-            _rayleighCoefficient,
-            _ozoneAbsorptionAtPeak,
-            GroundAlbedo,
-            _transmittanceLut
+        _multipleScatteringLut = new Lazy<MultipleScatteringLut>(() =>
+            MultipleScatteringLut.Build(
+                range,
+                _rayleighCoefficient,
+                _ozoneAbsorptionAtPeak,
+                GroundAlbedo,
+                _transmittanceLut.Value
+            )
         );
     }
 
@@ -68,7 +77,7 @@ public sealed class ClearSkyAtmosphere
     /// <summary>Bilinearly interpolated transmittance from (<paramref name="heightM"/>,
     /// <paramref name="cosZenith"/>) straight toward the top of the atmosphere.</summary>
     public SpectralDistribution Transmittance(double heightM, double cosZenith) =>
-        _transmittanceLut.Sample(heightM, cosZenith);
+        _transmittanceLut.Value.Sample(heightM, cosZenith);
 
     /// <summary>Ground-level direct solar spectral irradiance: the extraterrestrial solar
     /// spectrum attenuated by <see cref="Transmittance"/> along the sun direction. Feeds
@@ -111,8 +120,8 @@ public sealed class ClearSkyAtmosphere
             _rayleighCoefficient,
             _ozoneAbsorptionAtPeak,
             GroundAlbedo,
-            _transmittanceLut,
-            _multipleScatteringLut,
+            _transmittanceLut.Value,
+            _multipleScatteringLut.Value,
             origin,
             dir,
             sunDir,

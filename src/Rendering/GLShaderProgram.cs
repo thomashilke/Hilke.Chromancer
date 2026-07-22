@@ -63,8 +63,56 @@ public sealed class GLShaderProgram : IDisposable
             gl.DeleteProgram(program);
             throw new InvalidOperationException($"Shader program link failed: {log}");
         }
+        return new GLShaderProgram(gl, program);
+    }
+
+    /// <summary>Compiles and links a single-stage compute program — used by
+    /// <see cref="AtmosphereGpuBaker"/> to reimplement <c>Spectral.ClearSkyAtmosphere</c>'s
+    /// ray march on the GPU. Not routed through <see cref="IShaderService"/>'s
+    /// vertex+fragment hot-reload split (see <c>Assets.GlslShaderSource</c>): a compute-only
+    /// source file has no stages to split, and this baker only ever compiles it once at
+    /// startup, not on every asset-watcher change.</summary>
+    public static GLShaderProgram CompileCompute(GL gl, string computeSource)
+    {
+        ArgumentNullException.ThrowIfNull(gl);
+
+        var compute = CompileStage(gl, ShaderType.ComputeShader, computeSource);
+        var program = gl.CreateProgram();
+        gl.AttachShader(program, compute);
+        gl.LinkProgram(program);
+
+        gl.GetProgram(program, ProgramPropertyARB.LinkStatus, out var linkStatus);
+
+        gl.DetachShader(program, compute);
+        gl.DeleteShader(compute);
+
+        if (linkStatus == 0)
+        {
+            var log = gl.GetProgramInfoLog(program);
+            gl.DeleteProgram(program);
+            throw new InvalidOperationException($"Compute shader program link failed: {log}");
+        }
 
         return new GLShaderProgram(gl, program);
+    }
+
+    /// <summary>Binds this (compute) program and dispatches <paramref name="groupsX"/> x
+    /// <paramref name="groupsY"/> x <paramref name="groupsZ"/> work groups, then issues a
+    /// memory barrier covering both shader image stores (<c>imageStore</c>, e.g. this
+    /// dispatch's own output) and subsequent texture fetches (<c>texture()</c>, e.g. a
+    /// later dispatch sampling this one's output as a LUT) — every
+    /// <see cref="AtmosphereGpuBaker"/> dispatch depends on a previous one's writes being
+    /// visible, so the barrier is unconditional here rather than left to each call site to
+    /// remember.</summary>
+    public void Dispatch(uint groupsX, uint groupsY, uint groupsZ)
+    {
+        ThrowIfDisposed();
+        Use();
+        _gl.DispatchCompute(groupsX, groupsY, groupsZ);
+        _gl.MemoryBarrier(
+            MemoryBarrierMask.ShaderImageAccessBarrierBitExt
+                | MemoryBarrierMask.TextureFetchBarrierBitExt
+        );
     }
 
     private static uint CompileStage(GL gl, ShaderType type, string source)

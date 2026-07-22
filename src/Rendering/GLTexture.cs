@@ -124,6 +124,43 @@ public sealed class GLTexture : IDisposable
         return texel;
     }
 
+    /// <summary>Binds this texture as a compute-shader image (<c>glBindImageTexture</c>)
+    /// at image unit <paramref name="unit"/> -- <see cref="AtmosphereGpuBaker"/>'s
+    /// <c>imageStore</c> write target, distinct from <see cref="Bind"/>'s regular sampler
+    /// binding (<c>texture()</c> reads). <paramref name="layered"/> defaults to binding the
+    /// whole <c>Texture2DArray</c> (every layer addressable via the image's third
+    /// coordinate) rather than a single <paramref name="layer"/>.</summary>
+    public void BindImage(
+        uint unit,
+        GLEnum access,
+        GLEnum format,
+        int level = 0,
+        bool layered = true,
+        int layer = 0
+    )
+    {
+        ThrowIfDisposed();
+        _gl.BindImageTexture(unit, _handle, level, layered, layer, access, format);
+    }
+
+    /// <summary>Synchronously reads back every texel of level 0 as float32, layer-major
+    /// (<see cref="Width"/>*<see cref="Height"/> floats per layer, then the next layer) --
+    /// e.g. <see cref="AtmosphereEnvironmentImage"/> reading a GPU-baked sky-radiance
+    /// texture back for its CPU-side CIE XYZ + tone-mapped LDR bake. A GPU-CPU sync stall,
+    /// but a one-time startup readback of a texture this size (unlike
+    /// <see cref="ReadRedTexel"/>'s per-frame single-texel readback).</summary>
+    public unsafe float[] ReadPixelsR32F(int layers)
+    {
+        ThrowIfDisposed();
+        Bind();
+        var pixels = new float[Width * Height * layers];
+        fixed (float* p = pixels)
+        {
+            _gl.GetTexImage(Target, 0, PixelFormat.Red, PixelType.Float, p);
+        }
+        return pixels;
+    }
+
     public void SetParameter(TextureParameterName name, int value)
     {
         ThrowIfDisposed();

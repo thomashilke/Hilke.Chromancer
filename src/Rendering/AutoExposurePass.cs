@@ -134,6 +134,7 @@ public sealed class AutoExposurePass : IRenderPass
 
         var nextExposure = _autoExposure.NextExposure(
             _camera.Lens.Exposure,
+            _camera.Lens.SensorExposureGain(),
             measuredLuminance,
             context.DeltaTimeSeconds
         );

@@ -17,6 +17,7 @@ public class Program
     private static XInput2InputContext? _input;
     private static AssetManager? _assets;
     private static ShaderService? _shaderService;
+    private static AtmosphereGpuBaker? _atmosphereGpuBaker;
     private static EnvironmentLight? _environmentLight;
     private static AtmosphereSkyTexture? _atmosphereSkyTexture;
 
@@ -52,6 +53,7 @@ public class Program
     private static void OnClosing()
     {
         _shaderService?.Dispose();
+        _atmosphereGpuBaker?.Dispose();
         _environmentLight?.Dispose();
         _atmosphereSkyTexture?.Dispose();
     }
@@ -88,6 +90,10 @@ public class Program
         const double observerHeightM = 2.0; // fixed human-scale altitude; a skybox, no parallax
         var sunDirectionWorld = Vector3.Normalize(new Vector3(0.4f, 0.6f, 1f));
         var atmosphere = new ClearSkyAtmosphere(range);
+        // Reimplements ClearSkyAtmosphere's ray march as a GLSL compute shader -- see
+        // AtmosphereGpuBaker's doc comment. Built once, shared by AtmosphereEnvironmentImage
+        // and AtmosphereSkyTexture below (both bake against the same atmosphere/sun).
+        _atmosphereGpuBaker = new AtmosphereGpuBaker(gl, shadersDir, atmosphere);
         var sunCosZenith = Vector3.Dot(sunDirectionWorld, Vector3.UnitY);
         var sunIlluminant = atmosphere.DirectSunIrradiance(observerHeightM, sunCosZenith);
 
@@ -139,8 +145,8 @@ public class Program
             proportionalGain: 0.6,
             integralGain: 0.1,
             derivativeGain: 0.0,
-            outputMin: -0.5,
-            outputMax: 0.5
+            outputMin: -5.0,
+            outputMax: 5.0
         );
         var autoExposure = new AutoExposure(autoExposurePid, targetLuminance: 0.18);
 
@@ -203,7 +209,9 @@ public class Program
         scene.Entities.Add(metallicEntity);
 
         var atmosphereEnvironmentImage = AtmosphereEnvironmentImage.Bake(
-            atmosphere,
+            gl,
+            _atmosphereGpuBaker,
+            range,
             sunDirectionWorld,
             observerHeightM,
             cmf,
@@ -231,6 +239,7 @@ public class Program
         // comment.
         _atmosphereSkyTexture = new AtmosphereSkyTexture(
             gl,
+            _atmosphereGpuBaker,
             atmosphere,
             sunDirectionWorld,
             observerHeightM

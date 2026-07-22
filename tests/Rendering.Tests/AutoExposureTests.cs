@@ -45,6 +45,7 @@ public class AutoExposureTests
 
         var next = autoExposure.NextExposure(
             currentExposure: 2.0,
+            currentSensorExposureGain: 2.0,
             measuredSceneLuminance: 0.5,
             deltaTimeSeconds: 1.0 / 60.0
         );
@@ -59,6 +60,7 @@ public class AutoExposureTests
 
         var next = autoExposure.NextExposure(
             currentExposure: 1.0,
+            currentSensorExposureGain: 1.0,
             measuredSceneLuminance: 0.01, // much darker than target
             deltaTimeSeconds: 1.0 / 60.0
         );
@@ -73,6 +75,7 @@ public class AutoExposureTests
 
         var next = autoExposure.NextExposure(
             currentExposure: 1.0,
+            currentSensorExposureGain: 1.0,
             measuredSceneLuminance: 5.0, // much brighter than target
             deltaTimeSeconds: 1.0 / 60.0
         );
@@ -93,7 +96,7 @@ public class AutoExposureTests
         const double dt = 1.0 / 60.0;
 
         for (var frame = 0; frame < 600; frame++)
-            exposure = autoExposure.NextExposure(exposure, measuredSceneLuminance, dt);
+            exposure = autoExposure.NextExposure(exposure, exposure, measuredSceneLuminance, dt);
 
         var exposedLuminance = exposure * measuredSceneLuminance;
         var relativeError = Math.Abs(exposedLuminance - target) / target;
@@ -113,6 +116,7 @@ public class AutoExposureTests
 
         var next = autoExposure.NextExposure(
             currentExposure: 1.0,
+            currentSensorExposureGain: 1.0,
             measuredSceneLuminance: 1e9, // absurdly bright, should drive a huge negative correction
             deltaTimeSeconds: 1.0
         );
