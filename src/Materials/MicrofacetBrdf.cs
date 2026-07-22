@@ -17,17 +17,17 @@ public readonly struct MicrofacetBrdf
     /// <summary>Which NDF/masking model this instance uses.</summary>
     public MicrofacetDistributionType Distribution { get; }
 
-    /// <summary>Roughness-squared remap (<c>alpha = roughness^2</c>) fed to <see cref="MicrofacetDistribution"/>.</summary>
+    /// <summary>Roughness-squared remap ($\alpha = \text{roughness}^2$) fed to <see cref="MicrofacetDistribution"/>.</summary>
     public double Alpha { get; }
 
-    /// <summary>Spectral complex IOR of the surface (n(λ) + i·k(λ)); k = 0 models a dielectric.</summary>
+    /// <summary>Spectral complex IOR of the surface ($n(\lambda) + i k(\lambda)$); $k = 0$ models a dielectric.</summary>
     public ComplexIor Ior { get; }
 
-    /// <summary>Real IOR of the medium the incident ray travels through (air ≈ 1).</summary>
+    /// <summary>Real IOR of the medium the incident ray travels through (air $\approx 1$).</summary>
     public double IncidentIor { get; }
 
     /// <summary>
-    /// The smallest alpha this model evaluates at. GGX/Beckmann's D blows up as alpha → 0
+    /// The smallest alpha this model evaluates at. GGX/Beckmann's $D$ blows up as $\alpha \to 0$
     /// (the mirror limit is a Dirac delta, not representable by a finite NDF value); clamping
     /// keeps <see cref="Evaluate"/> finite for near-zero roughness instead of returning NaN/Inf.
     /// </summary>
@@ -58,8 +58,8 @@ public readonly struct MicrofacetBrdf
     }
 
     /// <summary>
-    /// Evaluates f_r(wi, wo) per wavelength band: D(m) * G(i,o) * F(λ) / (4 * cosThetaI *
-    /// cosThetaO), the standard Cook-Torrance microfacet BRDF. <paramref name="wi"/>,
+    /// Evaluates $f_r(\omega_i, \omega_o)$ per wavelength band: $\dfrac{D(m)\, G(i,o)\, F(\lambda)}{4 \cos\theta_i \cos\theta_o}$,
+    /// the standard Cook-Torrance microfacet BRDF. <paramref name="wi"/>,
     /// <paramref name="wo"/>, <paramref name="n"/> are unit vectors sharing a frame (n = the
     /// macro-surface normal, both wi/wo pointing away from the surface toward the light and
     /// the viewer respectively). Returns 0 for any direction below the macro-surface horizon

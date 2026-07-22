@@ -78,7 +78,7 @@ public readonly struct SpectralDistribution
     ) => RgbSpectralUpsampling.Fit(r, g, b, range, cmf, illuminant).ToDistribution(range);
 
     /// <summary>
-    /// Rectangular (mid-point) quadrature: sum(sample_i * bandWidthNm). Approximates the
+    /// Rectangular (mid-point) quadrature: $\sum_i \text{sample}_i \cdot \Delta\lambda$. Approximates the
     /// integral, over wavelength in nm, of the continuous spectral function this
     /// distribution samples.
     /// </summary>

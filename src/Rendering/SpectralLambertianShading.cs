@@ -6,7 +6,7 @@ namespace Rendering;
 /// <summary>
 /// GL-free reference implementation of the per-band Lambertian formula
 /// <see cref="SpectralShadingPass"/>'s fragment shader evaluates once per pixel: outgoing
-/// spectral radiance(λ) = irradiance(λ) * reflectance(λ) / π * cosθ, rectangular-quadrature
+/// $L(\lambda) = \dfrac{E(\lambda)\, R(\lambda)}{\pi}\cos\theta$ (irradiance $E$, reflectance $R$), rectangular-quadrature
 /// integrated against the CIE 1931 color-matching functions into CIE XYZ (see
 /// <see cref="ColorMatchingFunctions.Integrate"/>). Kept independent of any GL type — both
 /// so the physics is unit-testable without a graphics context (chromaticity must depend

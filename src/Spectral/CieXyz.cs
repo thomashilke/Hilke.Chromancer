@@ -4,8 +4,8 @@ namespace Spectral;
 
 /// <summary>
 /// CIE 1931 XYZ tristimulus values. Carries whatever physical unit the spectral quantity
-/// it was integrated from carried (e.g. W·sr⁻¹·m⁻² when integrated from spectral radiance
-/// in W·sr⁻¹·m⁻²·nm⁻¹) — this is deliberately still radiometric, not yet a display color.
+/// it was integrated from carried (e.g. $\mathrm{W \cdot sr^{-1} \cdot m^{-2}}$ when integrated from spectral radiance
+/// in $\mathrm{W \cdot sr^{-1} \cdot m^{-2} \cdot nm^{-1}}$) — this is deliberately still radiometric, not yet a display color.
 /// </summary>
 public readonly struct CieXyz : IEquatable<CieXyz>
 {

@@ -3,22 +3,22 @@ using System;
 namespace Spectral;
 
 /// <summary>Planck's law for an ideal blackbody radiator, using the exact SI-2019 defining
-/// constants for h, c and k_B.</summary>
+/// constants for $h$, $c$ and $k_B$.</summary>
 public static class Blackbody
 {
-    /// <summary>Planck constant, h, in J·s (exact, SI 2019).</summary>
+    /// <summary>Planck constant, $h$, in $\mathrm{J \cdot s}$ (exact, SI 2019).</summary>
     public const double PlanckConstant = 6.62607015e-34;
 
-    /// <summary>Speed of light in vacuum, c, in m/s (exact, SI 2019).</summary>
+    /// <summary>Speed of light in vacuum, $c$, in $\mathrm{m/s}$ (exact, SI 2019).</summary>
     public const double SpeedOfLight = 299792458.0;
 
-    /// <summary>Boltzmann constant, k_B, in J/K (exact, SI 2019).</summary>
+    /// <summary>Boltzmann constant, $k_B$, in $\mathrm{J/K}$ (exact, SI 2019).</summary>
     public const double BoltzmannConstant = 1.380649e-23;
 
-    /// <summary>Wien's displacement law constant, b, in m·K.</summary>
+    /// <summary>Wien's displacement law constant, $b$, in $\mathrm{m \cdot K}$.</summary>
     public const double WienDisplacementConstant = 2.897771955e-3;
 
-    /// <summary>Stefan-Boltzmann constant, σ, in W·m⁻²·K⁻⁴, derived from 2π⁵k_B⁴/(15h³c²).</summary>
+    /// <summary>Stefan-Boltzmann constant, $\sigma$, in $\mathrm{W \cdot m^{-2} \cdot K^{-4}}$, derived from $\dfrac{2\pi^5 k_B^4}{15 h^3 c^2}$.</summary>
     public static double StefanBoltzmannConstant { get; } =
         2.0
         * Math.Pow(Math.PI, 5)
@@ -27,7 +27,7 @@ public static class Blackbody
 
     /// <summary>
     /// Spectral radiance of an ideal blackbody at temperature <paramref name="temperatureK"/>,
-    /// evaluated at wavelength <paramref name="wavelengthNm"/> — W·sr⁻¹·m⁻²·nm⁻¹.
+    /// evaluated at wavelength <paramref name="wavelengthNm"/> — $\mathrm{W \cdot sr^{-1} \cdot m^{-2} \cdot nm^{-1}}$.
     /// </summary>
     public static double SpectralRadiance(double wavelengthNm, double temperatureK)
     {
@@ -55,7 +55,7 @@ public static class Blackbody
         return radiancePerMeter * 1e-9;
     }
 
-    /// <summary>Lambertian spectral radiant exitance, M(λ) = π·L(λ) — W·m⁻²·nm⁻¹.</summary>
+    /// <summary>Lambertian spectral radiant exitance, $M(\lambda) = \pi L(\lambda)$ — $\mathrm{W \cdot m^{-2} \cdot nm^{-1}}$.</summary>
     public static double SpectralExitance(double wavelengthNm, double temperatureK) =>
         Math.PI * SpectralRadiance(wavelengthNm, temperatureK);
 
@@ -64,7 +64,7 @@ public static class Blackbody
     public static double PeakWavelengthNm(double temperatureK) =>
         WienDisplacementConstant / temperatureK * 1e9;
 
-    /// <summary>Total radiant exitance across all wavelengths, M = σT⁴ — W·m⁻².</summary>
+    /// <summary>Total radiant exitance across all wavelengths, $M = \sigma T^4$ — $\mathrm{W \cdot m^{-2}}$.</summary>
     public static double TotalExitance(double temperatureK) =>
         StefanBoltzmannConstant * Math.Pow(temperatureK, 4);
 

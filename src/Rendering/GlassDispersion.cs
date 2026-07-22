@@ -4,7 +4,7 @@ using Spectral;
 namespace Rendering;
 
 /// <summary>
-/// A glass's refractive index as a function of wavelength, n(λ). Two closed-form models are
+/// A glass's refractive index as a function of wavelength, $n(\lambda)$. Two closed-form models are
 /// supported, mirroring how real optical-glass datasheets are published: the 3-term
 /// Sellmeier equation (<see cref="SellmeierGlass"/>) when a manufacturer's fitted
 /// coefficients are known, or the simpler 2-term Cauchy approximation
@@ -36,8 +36,8 @@ public static class FraunhoferLines
 /// standard nd/Abbe-number pair a glass is characterized by.</summary>
 public static class GlassDispersionExtensions
 {
-    /// <summary>Samples n(λ) at each band center of <paramref name="range"/>, exactly the
-    /// way <see cref="Spectral.ComplexIor"/> resamples imported n(λ)/k(λ) tables onto the
+    /// <summary>Samples $n(\lambda)$ at each band center of <paramref name="range"/>, exactly the
+    /// way <see cref="Spectral.ComplexIor"/> resamples imported $n(\lambda)$/$k(\lambda)$ tables onto the
     /// render's wavelength bins.</summary>
     public static SpectralDistribution ToSpectralDistribution(
         this IGlassDispersion glass,
@@ -49,8 +49,8 @@ public static class GlassDispersionExtensions
     public static double IndexD(this IGlassDispersion glass) =>
         glass.IndexAt(FraunhoferLines.DLineNm);
 
-    /// <summary>Abbe number Vd = (nd - 1) / (nF - nC), the standard measure of a glass's
-    /// dispersion (lower Vd = more dispersive).</summary>
+    /// <summary>Abbe number $V_d = (n_d - 1) / (n_F - n_C)$, the standard measure of a glass's
+    /// dispersion (lower $V_d$ = more dispersive).</summary>
     public static double AbbeNumber(this IGlassDispersion glass)
     {
         var nd = glass.IndexAt(FraunhoferLines.DLineNm);
@@ -61,9 +61,9 @@ public static class GlassDispersionExtensions
 }
 
 /// <summary>
-/// The Sellmeier dispersion equation, n² - 1 = Σᵢ Bᵢλ² / (λ² - Cᵢ), the standard formula
+/// The Sellmeier dispersion equation, $n^2 - 1 = \sum_i \dfrac{B_i\lambda^2}{\lambda^2 - C_i}$, the standard formula
 /// optical-glass catalogs (Schott, Ohara, ...) publish fitted 3-term coefficients against.
-/// Wavelength and the Cᵢ coefficients are in micrometers/micrometers² per the usual
+/// Wavelength and the $C_i$ coefficients are in $\mu\mathrm{m}$/$\mu\mathrm{m}^2$ per the usual
 /// convention; <see cref="IndexAt"/> takes nanometers to match the rest of the codebase.
 /// </summary>
 public readonly struct SellmeierGlass : IGlassDispersion
@@ -72,13 +72,13 @@ public readonly struct SellmeierGlass : IGlassDispersion
     public double B2 { get; }
     public double B3 { get; }
 
-    /// <summary>Coefficient C in µm².</summary>
+    /// <summary>Coefficient C in $\mu\mathrm{m}^2$.</summary>
     public double C1 { get; }
 
-    /// <summary>Coefficient C in µm².</summary>
+    /// <summary>Coefficient C in $\mu\mathrm{m}^2$.</summary>
     public double C2 { get; }
 
-    /// <summary>Coefficient C in µm².</summary>
+    /// <summary>Coefficient C in $\mu\mathrm{m}^2$.</summary>
     public double C3 { get; }
 
     public SellmeierGlass(double b1, double b2, double b3, double c1, double c2, double c3)
@@ -116,7 +116,7 @@ public readonly struct SellmeierGlass : IGlassDispersion
 }
 
 /// <summary>
-/// The 2-term Cauchy approximation n(λ) ≈ A + B/λ², used when only a lens's nd/Abbe-number
+/// The 2-term Cauchy approximation $n(\lambda) \approx A + B/\lambda^2$, used when only a lens's nd/Abbe-number
 /// spec is known rather than fitted Sellmeier coefficients. Less accurate away from the
 /// visible band but adequate for a single-lens dispersion model.
 /// </summary>
@@ -124,7 +124,7 @@ public readonly struct CauchyGlass : IGlassDispersion
 {
     public double A { get; }
 
-    /// <summary>Coefficient B in µm².</summary>
+    /// <summary>Coefficient B in $\mu\mathrm{m}^2$.</summary>
     public double B { get; }
 
     public CauchyGlass(double a, double b)
@@ -143,9 +143,9 @@ public readonly struct CauchyGlass : IGlassDispersion
     /// Fits the two Cauchy coefficients so the resulting curve reproduces a glass's
     /// published nd (index at the d-line) and Abbe number Vd exactly at the d/F/C lines —
     /// the standard way to turn a datasheet's single nd/Vd pair into a usable dispersion
-    /// curve without fitted Sellmeier data. Derivation: nF - nC = B*(1/λF² - 1/λC²), and
-    /// Vd = (nd-1)/(nF-nC), so B = (nd-1) / (Vd * (1/λF² - 1/λC²)); A follows from
-    /// nd = A + B/λd².
+    /// curve without fitted Sellmeier data. Derivation: $n_F - n_C = B(1/\lambda_F^2 - 1/\lambda_C^2)$, and
+    /// $V_d = (n_d-1)/(n_F-n_C)$, so $B = (n_d-1) / (V_d (1/\lambda_F^2 - 1/\lambda_C^2))$; $A$ follows from
+    /// $n_d = A + B/\lambda_d^2$.
     /// </summary>
     public static CauchyGlass FromNdAbbe(double nd, double abbeNumberVd)
     {

@@ -6,54 +6,7 @@
                 {
                     "src": "../src",
                     "files": [
-                        "App/*.csproj",
-                    ]
-                }
-            ],
-            "dest": "api",
-            "outputFormat": "apiPage"
-        },
-        {
-            "src": [
-                {
-                    "src": "../src",
-                    "files": [
-                        "Assets/*.csproj",
-                    ]
-                }
-            ],
-            "dest": "api",
-            "outputFormat": "apiPage"
-        },
-        {
-            "src": [
-                {
-                    "src": "../src",
-                    "files": [
-                        "Spectral/*.csproj",
-                    ]
-                }
-            ],
-            "dest": "api",
-            "outputFormat": "apiPage"
-        },    {
-            "src": [
-                {
-                    "src": "../src",
-                    "files": [
-                        "Rendering/*.csproj",
-                    ]
-                }
-            ],
-            "dest": "api",
-            "outputFormat": "apiPage"
-        },
-        {
-            "src": [
-                {
-                    "src": "../src",
-                    "files": [
-                        "XInput2Input/*.csproj",
+                        "*/*.csproj"
                     ]
                 }
             ],
@@ -65,7 +18,7 @@
         "content": [
             {
                 "files": [
-                    "articles/**/*.{md,yml}"
+                    "**/*.{md,yml}"
                 ],
                 "exclude": [
                     "_site/**"

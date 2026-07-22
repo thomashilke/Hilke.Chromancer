@@ -18,16 +18,16 @@ public enum MicrofacetDistributionType
 /// Normal distribution function (NDF) and Smith masking-shadowing terms for the two
 /// standard microfacet models, per Walter et al. 2007 ("Microfacet Models for Refraction
 /// through Rough Surfaces"). <c>alpha</c> is the roughness-squared remap
-/// (<c>alpha = roughness^2</c>) both models use to keep the roughness parameter
+/// ($\alpha = \text{roughness}^2$) both models use to keep the roughness parameter
 /// perceptually closer to linear; all angles are passed in as cosines already measured
 /// against the macro-surface normal.
 /// </summary>
 public static class MicrofacetDistribution
 {
     /// <summary>
-    /// D(m): probability density (per steradian) of a microfacet being oriented along the
+    /// $D(m)$: probability density (per steradian) of a microfacet being oriented along the
     /// half-vector whose angle to the macro normal has cosine <paramref name="cosThetaM"/>.
-    /// Normalized so that integrating D(m)*cosThetaM over the hemisphere equals 1.
+    /// Normalized so that integrating $D(m)\cos\theta_m$ over the hemisphere equals 1.
     /// </summary>
     public static double D(MicrofacetDistributionType type, double cosThetaM, double alpha)
     {
@@ -59,8 +59,8 @@ public static class MicrofacetDistribution
     }
 
     /// <summary>
-    /// Smith monodirectional masking/shadowing term G1 for a single direction v, where
-    /// <paramref name="cosThetaV"/> is cos(angle between v and the macro normal).
+    /// Smith monodirectional masking/shadowing term $G_1$ for a single direction $v$, where
+    /// <paramref name="cosThetaV"/> is $\cos(\text{angle between } v \text{ and the macro normal})$.
     /// </summary>
     public static double G1(MicrofacetDistributionType type, double cosThetaV, double alpha)
     {
@@ -93,7 +93,7 @@ public static class MicrofacetDistribution
     }
 
     /// <summary>
-    /// Separable Smith height-uncorrelated masking-shadowing: G(i, o) = G1(i) * G1(o).
+    /// Separable Smith height-uncorrelated masking-shadowing: $G(i, o) = G_1(i)\, G_1(o)$.
     /// </summary>
     public static double G(
         MicrofacetDistributionType type,

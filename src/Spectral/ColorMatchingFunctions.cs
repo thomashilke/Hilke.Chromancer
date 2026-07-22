@@ -30,7 +30,7 @@ public readonly struct ColorMatchingFunctions
 
     /// <summary>
     /// Integrates a spectral quantity against the color-matching functions:
-    /// X = Σ S(λ)x̄(λ)Δλ, Y = Σ S(λ)ȳ(λ)Δλ, Z = Σ S(λ)z̄(λ)Δλ. <paramref name="spectral"/>
+    /// $X = \sum_\lambda S(\lambda)\bar{x}(\lambda)\Delta\lambda$, $Y = \sum_\lambda S(\lambda)\bar{y}(\lambda)\Delta\lambda$, $Z = \sum_\lambda S(\lambda)\bar{z}(\lambda)\Delta\lambda$. <paramref name="spectral"/>
     /// must share this instance's <see cref="SpectralRange"/>.
     /// </summary>
     public CieXyz Integrate(SpectralDistribution spectral)

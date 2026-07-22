@@ -8,8 +8,8 @@ namespace Spectral;
 /// e.g. a hard conductive phase embedded in a metal binder, as in a cemented carbide or
 /// the carbide-forming alloying content of a tool steel. Solves the standard implicit
 /// Bruggeman mixing rule
-/// <c>f1 (ε1-εeff)/(ε1+2εeff) + f2 (ε2-εeff)/(ε2+2εeff) = 0</c>
-/// for the composite's effective permittivity εeff, then converts back to n(λ) + i·k(λ).
+/// $\dfrac{f_1(\varepsilon_1-\varepsilon_{\text{eff}})}{\varepsilon_1+2\varepsilon_{\text{eff}}} + \dfrac{f_2(\varepsilon_2-\varepsilon_{\text{eff}})}{\varepsilon_2+2\varepsilon_{\text{eff}}} = 0$
+/// for the composite's effective permittivity $\varepsilon_{\text{eff}}$, then converts back to $n(\lambda) + i k(\lambda)$.
 /// This is the self-consistent EMA (unlike Maxwell-Garnett, it treats both phases
 /// symmetrically), the appropriate choice when neither phase is a dilute inclusion in the
 /// other — e.g. a binder phase occupying 10-20% by volume, not a few percent.
@@ -54,9 +54,9 @@ public static class EffectiveMedium
 
     /// <summary>
     /// Closed-form root of the two-phase Bruggeman quadratic
-    /// <c>2εeff² - [(3f1-1)ε1 + (3f2-1)ε2] εeff - ε1ε2 = 0</c> (the standard symmetric
+    /// $2\varepsilon_{\text{eff}}^2 - \left[(3f_1-1)\varepsilon_1 + (3f_2-1)\varepsilon_2\right] \varepsilon_{\text{eff}} - \varepsilon_1\varepsilon_2 = 0$ (the standard symmetric
     /// two-component EMA solution, e.g. Aspnes 1982), selecting the physically valid
-    /// (passive, Im(ε) ≥ 0) root of the two candidates.
+    /// (passive, $\operatorname{Im}(\varepsilon) \geq 0$) root of the two candidates.
     /// </summary>
     private static Complex SolveBruggeman(Complex eps1, Complex eps2, double f1, double f2)
     {

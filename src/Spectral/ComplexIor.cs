@@ -4,9 +4,9 @@ using System.Numerics;
 namespace Spectral;
 
 /// <summary>
-/// Complex index of refraction, ñ(λ) = n(λ) + i·k(λ), sampled on a <see cref="SpectralRange"/>.
-/// The real part n governs phase velocity/refraction, the imaginary part k (the extinction
-/// coefficient) governs absorption; k = 0 everywhere models a lossless dielectric. Drives
+/// Complex index of refraction, $\tilde{n}(\lambda) = n(\lambda) + i k(\lambda)$, sampled on a <see cref="SpectralRange"/>.
+/// The real part $n$ governs phase velocity/refraction, the imaginary part $k$ (the extinction
+/// coefficient) governs absorption; $k = 0$ everywhere models a lossless dielectric. Drives
 /// <see cref="Fresnel"/> reflectance for both dielectrics and conductors.
 /// </summary>
 public readonly struct ComplexIor
@@ -41,7 +41,7 @@ public readonly struct ComplexIor
         new(range, CreateConstant(range, new Complex(n, 0.0)));
 
     /// <summary>A constant (wavelength-independent) complex IOR — useful for quick
-    /// conductor tests before real tabulated n(λ)/k(λ) data is wired up.</summary>
+    /// conductor tests before real tabulated $n(\lambda)$/$k(\lambda)$ data is wired up.</summary>
     public static ComplexIor Constant(SpectralRange range, double n, double k) =>
         new(range, CreateConstant(range, new Complex(n, k)));
 

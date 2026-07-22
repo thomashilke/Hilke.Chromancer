@@ -27,10 +27,10 @@ public readonly struct ThinLensCamera
     /// <summary>Design focal length in mm, exact at <see cref="DesignWavelengthNm"/>.</summary>
     public double FocalLengthMm { get; }
 
-    /// <summary>Relative aperture (f-number), N = f / D. Larger N = smaller aperture.</summary>
+    /// <summary>Relative aperture (f-number), $N = f / D$. Larger $N$ = smaller aperture.</summary>
     public double FNumber { get; }
 
-    /// <summary>The lens glass's n(λ), driving per-band chromatic dispersion.</summary>
+    /// <summary>The lens glass's $n(\lambda)$, driving per-band chromatic dispersion.</summary>
     public IGlassDispersion Dispersion { get; }
 
     /// <summary>The wavelength (nm) at which <see cref="FocalLengthMm"/> is exact — the
@@ -40,7 +40,7 @@ public readonly struct ThinLensCamera
 
     /// <summary>Physical height (mm) of the sensor/film gate along the axis <see
     /// cref="FieldOfViewYRadians"/> is measured against. Defaults to 24mm, the vertical
-    /// dimension of the full-frame (36×24mm) 35mm-equivalent format most lens specs (focal
+    /// dimension of the full-frame ($36\times24\,\mathrm{mm}$) 35mm-equivalent format most lens specs (focal
     /// length, f-number) are conventionally quoted against. This — not the aperture/
     /// f-number, which only governs how much light the lens gathers (see <see
     /// cref="ApertureIrradianceFactor"/>) and how vignetting falls off (see <see
@@ -135,11 +135,11 @@ public readonly struct ThinLensCamera
         ToneMapper = toneMapper;
     }
 
-    /// <summary>Clear-aperture (entrance pupil) diameter in mm, D = f / N.</summary>
+    /// <summary>Clear-aperture (entrance pupil) diameter in mm, $D = f / N$.</summary>
     public double ApertureDiameterMm => FocalLengthMm / FNumber;
 
     /// <summary>Vertical angle of view: the angle subtended at the lens by the sensor's
-    /// height, θ = 2·atan(<see cref="SensorHeightMm"/> / (2·<see cref="FocalLengthMm"/>)) —
+    /// height, $\theta = 2\arctan\left(\dfrac{h}{2f}\right)$, where $h$ is <see cref="SensorHeightMm"/> and $f$ is <see cref="FocalLengthMm"/> —
     /// the standard photographic field-of-view equation. Deliberately NOT a function of
     /// <see cref="FNumber"/>/<see cref="ApertureDiameterMm"/>: aperture and sensor size are
     /// independent physical dimensions of a real lens/camera (aperture only governs how
@@ -149,7 +149,7 @@ public readonly struct ThinLensCamera
 
     /// <summary>On-axis radiance-to-irradiance conversion factor for an f-number of
     /// <paramref name="fNumber"/>, from the thin-lens exposure equation
-    /// E = L · π · D² / (4 f²) = L · π / (4 N²) (D = f / N is the entrance-pupil
+    /// $E = \dfrac{L \pi D^2}{4 f^2} = \dfrac{L \pi}{4 N^2}$ ($D = f / N$ is the entrance-pupil
     /// diameter) — the actual physical link between how bright the scene is (radiance)
     /// and how much energy the lens delivers per unit sensor area (irradiance). A larger
     /// aperture (smaller N) gathers more light, exactly like opening up the f-stop on a
@@ -163,11 +163,12 @@ public readonly struct ThinLensCamera
 
     /// <summary>
     /// The lens's effective focal length at <paramref name="wavelengthNm"/>. Per the
-    /// thin-lens maker's equation 1/f = (n-1)(1/R1 - 1/R2), the lens curvature (1/R1 - 1/R2)
-    /// is fixed by the physical glass shape, so for a fixed shape f is inversely
-    /// proportional to (n(λ) - 1); scaling by the ratio at the design wavelength gives the
+    /// thin-lens maker's equation $\dfrac{1}{f} = (n-1)\left(\dfrac{1}{R_1} - \dfrac{1}{R_2}\right)$,
+    /// the lens curvature $(1/R_1 - 1/R_2)$
+    /// is fixed by the physical glass shape, so for a fixed shape $f$ is inversely
+    /// proportional to $(n(\lambda) - 1)$; scaling by the ratio at the design wavelength gives the
     /// per-band focal length without needing the individual surface radii:
-    /// f(λ) = f_design * (n_design - 1) / (n(λ) - 1).
+    /// $f(\lambda) = f_{\text{design}} \cdot (n_{\text{design}} - 1) / (n(\lambda) - 1)$.
     /// </summary>
     public double EffectiveFocalLengthMm(double wavelengthNm)
     {
@@ -179,7 +180,7 @@ public readonly struct ThinLensCamera
     /// <summary>
     /// Radial image-position scale factor at <paramref name="wavelengthNm"/> relative to the
     /// design wavelength: for a scene point at infinity, image height on the sensor is
-    /// h = f * tan(fieldAngle), so h(λ)/h_design = f(λ)/f_design. Exactly 1 at
+    /// $h = f \tan(\text{fieldAngle})$, so $h(\lambda)/h_{\text{design}} = f(\lambda)/f_{\text{design}}$. Exactly 1 at
     /// <see cref="DesignWavelengthNm"/> (on-axis stays sharp/un-fringed there); departs from
     /// 1 off the design wavelength, growing the chromatic offset with field angle — this is
     /// the factor <see cref="SpectralResolvePass"/> uses to warp its per-channel sample UV
@@ -204,8 +205,8 @@ public readonly struct ThinLensCamera
     public double EffectiveExposure() => Exposure * SensorSensitivity;
 
     /// <summary>
-    /// Natural (off-axis illumination falloff) vignetting under the standard cos⁴ law: the
-    /// irradiance reaching the sensor falls off as cos⁴ of the ray's angle from the optical
+    /// Natural (off-axis illumination falloff) vignetting under the standard $\cos^4$ law: the
+    /// irradiance reaching the sensor falls off as $\cos^4$ of the ray's angle from the optical
     /// axis, purely from the projected geometry of the entrance pupil as seen off-axis — the
     /// classic closed-form approximation for radial vignetting on a simple lens. This is a
     /// *relative* falloff (1 on-axis); see <see cref="ApertureIrradianceFactor"/> for the
@@ -228,7 +229,7 @@ public readonly struct ThinLensCamera
     /// cref="EffectiveExposure"/>). Off-axis, the resolve pass multiplies this further by
     /// <see cref="NaturalVignetting"/> at that pixel's field angle — kept separate here
     /// because it varies per pixel while this term is constant for the whole frame. The
-    /// per-pixel sensor area (<c>dS</c> in <c>E · dS · T</c>) is a fixed sensor property
+    /// per-pixel sensor area ($dS$ in $E \cdot dS \cdot T$) is a fixed sensor property
     /// folded into <see cref="SensorSensitivity"/>'s calibration, same as a real sensor's
     /// photosite area affects its native ISO rating.</summary>
     public double SensorExposureGain() => ApertureIrradianceFactor * EffectiveExposure();

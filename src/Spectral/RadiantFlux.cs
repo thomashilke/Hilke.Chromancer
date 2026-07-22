@@ -3,8 +3,8 @@ using System;
 namespace Spectral;
 
 /// <summary>
-/// Total radiant power, Φ, in watts — the wavelength integral of a spectral flux density
-/// (W·nm⁻¹), or of an <see cref="Irradiance"/> over an illuminated area. Unlike
+/// Total radiant power, $\Phi$, in watts — the wavelength integral of a spectral flux density
+/// ($\mathrm{W \cdot nm^{-1}}$), or of an <see cref="Irradiance"/> over an illuminated area. Unlike
 /// <see cref="Radiance"/>/<see cref="Irradiance"/>, this is not itself spectral: it is
 /// what you get after every wavelength has already been summed over.
 /// </summary>
@@ -16,7 +16,7 @@ public readonly struct RadiantFlux : IEquatable<RadiantFlux>
 
     public static RadiantFlux Zero { get; } = new(0.0);
 
-    /// <summary>Integrates a spectral flux density (W·nm⁻¹) over wavelength into total watts.</summary>
+    /// <summary>Integrates a spectral flux density ($\mathrm{W \cdot nm^{-1}}$) over wavelength into total watts.</summary>
     public static RadiantFlux FromSpectralFluxDensity(SpectralDistribution fluxDensity) =>
         new(fluxDensity.Integrate());
 

@@ -3,7 +3,7 @@ using System;
 namespace Spectral;
 
 /// <summary>
-/// Tabulated n(λ) + i·k(λ) presets for real materials. <see cref="Gold"/> and
+/// Tabulated $n(\lambda) + i k(\lambda)$ presets for real materials. <see cref="Gold"/> and
 /// <see cref="Copper"/> are sourced directly from P. B. Johnson and R. W. Christy,
 /// "Optical constants of the noble metals," Phys. Rev. B 6, 4370-4379 (1972) (as
 /// republished by the refractiveindex.info database) — the same "refractiveindex.info-
@@ -146,8 +146,8 @@ public static class MeasuredIorPresets
     /// with measured cobalt (<see cref="Cobalt"/>) at the binder's actual volume fraction.
     /// <paramref name="cobaltWeightFraction"/> defaults to 0.10 (a "WC-10Co" grade, a common
     /// general-purpose cemented-carbide composition); weight fraction is converted to volume
-    /// fraction via each phase's bulk density before mixing, since Co (8.90 g/cm³) is
-    /// considerably less dense than WC (15.63 g/cm³) — a 10 wt% binder is already ~16 vol%.
+    /// fraction via each phase's bulk density before mixing, since Co ($8.90\ \mathrm{g/cm^3}$) is
+    /// considerably less dense than WC ($15.63\ \mathrm{g/cm^3}$) — a 10 wt% binder is already ~16 vol%.
     /// </summary>
     public static ComplexIor TungstenCarbide(
         SpectralRange range,

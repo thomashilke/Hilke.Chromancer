@@ -17,7 +17,7 @@ namespace Rendering;
 /// </summary>
 public static class SpectralResolve
 {
-    /// <summary>CIE XYZ (D65 white point ≈ (0.9505, 1.0, 1.089)) → linear sRGB, IEC
+    /// <summary>CIE XYZ (D65 white point $\approx (0.9505, 1.0, 1.089)$) $\to$ linear sRGB, IEC
     /// 61966-2-1 primaries matrix.</summary>
     public static Vector3 LinearSrgbFromXyz(CieXyz xyz) =>
         new(

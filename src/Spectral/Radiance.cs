@@ -1,9 +1,9 @@
 namespace Spectral;
 
 /// <summary>
-/// Spectral radiance, L(λ): radiant power per unit wavelength, per unit projected area,
-/// per unit solid angle — W·sr⁻¹·m⁻²·nm⁻¹. This is what a camera ray ultimately measures,
-/// and what a BRDF (unitless, sr⁻¹) maps <see cref="Irradiance"/> into. There is
+/// Spectral radiance, $L(\lambda)$: radiant power per unit wavelength, per unit projected area,
+/// per unit solid angle — $\mathrm{W \cdot sr^{-1} \cdot m^{-2} \cdot nm^{-1}}$. This is what a camera ray ultimately measures,
+/// and what a BRDF (unitless, $\mathrm{sr^{-1}}$) maps <see cref="Irradiance"/> into. There is
 /// deliberately no operator combining a <see cref="Radiance"/> with an
 /// <see cref="Irradiance"/> — mixing the two units is a compile error, not a runtime one.
 /// </summary>
@@ -17,7 +17,7 @@ public readonly struct Radiance
         new(SpectralDistribution.Constant(range, 0.0));
 
     /// <summary>Integrates this spectral radiance against <paramref name="cmf"/> into CIE
-    /// XYZ (W·sr⁻¹·m⁻²) — the only place a "radiance" quantity becomes a "color" quantity.</summary>
+    /// XYZ ($\mathrm{W \cdot sr^{-1} \cdot m^{-2}}$) — the only place a "radiance" quantity becomes a "color" quantity.</summary>
     public CieXyz ToCieXyz(ColorMatchingFunctions cmf) => cmf.Integrate(Value);
 
     public static Radiance operator +(Radiance a, Radiance b) => new(a.Value + b.Value);
