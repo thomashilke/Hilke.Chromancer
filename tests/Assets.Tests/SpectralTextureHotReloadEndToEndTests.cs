@@ -4,7 +4,7 @@ using System.Reflection;
 using System.Threading;
 using Xunit;
 
-namespace Assets.Tests;
+namespace Hilke.Chromancer.Assets.Tests;
 
 /// <summary>
 /// Proves <see cref="SpectralImageSource"/> is routed through the same real watch -&gt;

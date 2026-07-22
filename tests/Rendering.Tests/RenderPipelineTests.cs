@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Rendering;
+using Hilke.Chromancer.Rendering;
 using Xunit;
 
-namespace Rendering.Tests;
+namespace Hilke.Chromancer.Rendering.Tests;
 
 public class RenderPipelineTests
 {

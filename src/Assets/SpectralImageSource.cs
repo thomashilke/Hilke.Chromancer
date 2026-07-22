@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Spectral;
+using Hilke.Chromancer.Spectral;
 
-namespace Assets;
+namespace Hilke.Chromancer.Assets;
 
 /// <summary>
 /// Decodes a color image (<see cref="LdrImage"/>) and upsamples every texel from sRGB to a

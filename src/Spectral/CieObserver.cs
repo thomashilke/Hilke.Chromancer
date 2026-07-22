@@ -1,4 +1,4 @@
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// CIE 1931 2-degree standard colorimetric observer, tabulated at native 5 nm resolution

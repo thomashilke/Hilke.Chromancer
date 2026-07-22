@@ -1,4 +1,4 @@
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// A pixel rectangle within render target 0 (the default framebuffer). Not tied to the window

@@ -1,7 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 
-namespace XInput2Input;
+namespace Hilke.Chromancer.XInput2Input;
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct XIDeviceEvent
@@ -12,7 +12,7 @@ internal struct XIDeviceEvent
     public IntPtr display;
     public int extension;
     public int evtype;
-    public ulong  time;
+    public ulong time;
     public int deviceId;
     public int sourceId;
     public int detail;

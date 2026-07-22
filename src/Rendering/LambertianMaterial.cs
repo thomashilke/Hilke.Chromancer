@@ -1,8 +1,8 @@
 using System;
-using Assets;
-using Spectral;
+using Hilke.Chromancer.Assets;
+using Hilke.Chromancer.Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// The Lambertian material family — the first (and, until a second family lands, only)
@@ -24,7 +24,7 @@ namespace Rendering;
 /// Owning a real <see cref="GLShaderProgram"/> makes this GL-bound, the same as
 /// <see cref="RenderHost"/>/<see cref="ClearScreenPass"/>/the GL resource wrappers — no
 /// automated test exists for it; verify by running the app (see <c>AGENTS.md</c>'s
-/// Testing &amp; QA section). <c>Rendering.Tests.FakeMaterial</c> stands in for tests that
+/// Testing &amp; QA section). <c>Hilke.Chromancer.Rendering.Tests.FakeMaterial</c> stands in for tests that
 /// only need *some* <see cref="IMaterial"/> on an entity.
 /// </summary>
 public sealed class LambertianMaterial : IMaterialFamily<LambertianMaterial.Parameters>

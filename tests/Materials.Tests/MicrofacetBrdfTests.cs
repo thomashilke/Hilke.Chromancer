@@ -1,9 +1,9 @@
 using System.Numerics;
-using Materials;
-using Spectral;
+using Hilke.Chromancer.Materials;
+using Hilke.Chromancer.Spectral;
 using Xunit;
 
-namespace Materials.Tests;
+namespace Hilke.Chromancer.Materials.Tests;
 
 public class MicrofacetBrdfTests
 {

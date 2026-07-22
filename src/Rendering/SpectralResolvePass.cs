@@ -1,8 +1,8 @@
 using System;
-using Assets;
+using Hilke.Chromancer.Assets;
 using Silk.NET.OpenGL;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// Second and final stage of the spectral shading pipeline: reads the CIE XYZ texture

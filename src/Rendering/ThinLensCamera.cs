@@ -1,6 +1,6 @@
 using System;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>Approximate dominant wavelengths (nm) of the sRGB/Rec.709 primaries — used only
 /// to pick three representative bands (long/mid/short) when approximating full per-band

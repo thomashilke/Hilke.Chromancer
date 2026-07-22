@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// An explicit, ordered list of <see cref="IRenderPass"/>es executed in sequence each

@@ -1,8 +1,8 @@
 using System;
-using Assets;
-using Spectral;
+using Hilke.Chromancer.Assets;
+using Hilke.Chromancer.Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// The sky material family — paired with <c>assets/shaders/sky.glsl</c>, which renders

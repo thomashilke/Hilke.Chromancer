@@ -1,6 +1,6 @@
 using System;
 
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>Planck's law for an ideal blackbody radiator, using the exact SI-2019 defining
 /// constants for $h$, $c$ and $k_B$.</summary>

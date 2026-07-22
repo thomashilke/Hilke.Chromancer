@@ -1,6 +1,6 @@
-using Spectral;
+using Hilke.Chromancer.Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// One entity's light-interaction model, already bound to concrete parameter values — the
@@ -16,7 +16,7 @@ namespace Rendering;
 public interface IMaterial
 {
     /// <summary>The compiled program implementing this material family's light-interaction
-    /// model, kept current across hot-reload by whatever <see cref="Assets.Handle{T}"/> the
+    /// model, kept current across hot-reload by whatever <see cref="Hilke.Chromancer.Assets.Handle{T}"/> the
     /// owning family loaded it through.</summary>
     GLShaderProgram Program { get; }
 

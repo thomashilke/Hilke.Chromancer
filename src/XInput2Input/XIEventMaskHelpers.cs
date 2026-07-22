@@ -1,4 +1,4 @@
-namespace XInput2Input;
+namespace Hilke.Chromancer.XInput2Input;
 
 internal static class XIEventMaskHelpers
 {

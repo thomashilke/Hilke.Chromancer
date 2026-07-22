@@ -1,4 +1,4 @@
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// Spectral irradiance, $E(\lambda)$: radiant power per unit wavelength, per unit area, incident

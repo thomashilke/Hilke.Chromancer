@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace Assets;
+namespace Hilke.Chromancer.Assets;
 
 /// <summary>
 /// Central registry of hot-reloadable assets, keyed by normalized absolute path. Loading

@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-TestSDL is a small C#/.NET 10 linux desktop application which purpose
+Chromancer is a small C#/.NET 10 linux desktop application which purpose
 is to experiment with navigation and manipulation of 3D scenes with
 different input types, such as a regular mouse, a touchpad, or more ex
 otic input systems such as 3D mouses, gamepads, etc.  It opens a
@@ -71,22 +71,22 @@ depends on `Silk.NET.OpenGL` except `Rendering`.
   types (`Radiance`, `Irradiance`, `RadiantFlux`, `SpectralDistribution`),
   wavelength sampling (`SpectralRange`), CIE 1931 color-matching
   functions + XYZ integration, complex IOR, and Fresnel equations.
-  Namespace `Spectral`.
+  Namespace `Hilke.Chromancer.Spectral`.
 - `src/Assets/` — hot-reload asset core: `AssetManager` (debounced
   watch → reload → notify pipeline), `Handle<T>` stable indirection,
   `IAssetImporter<T>`, a real `DirectoryWatcher` over
   `FileSystemWatcher`, and a trivial `TextAssetImporter` proving the
-  pipeline end-to-end. Namespace `Assets`.
+  pipeline end-to-end. Namespace `Hilke.Chromancer.Assets`.
 - `src/Rendering/` — rendering bootstrap: `RenderHost` (window + GL
   context ownership, replaces what used to be inline in `Program.cs`),
   `RenderPipeline`/`IRenderPass`/`RenderPassContext` (ordered pass
   list with inter-pass data handoff, no render-graph scheduler), and
   GL resource wrappers (`GLBuffer`, `GLTexture`, `GLShaderProgram`)
-  with deterministic `IDisposable` cleanup. Namespace `Rendering`.
+  with deterministic `IDisposable` cleanup. Namespace `Hilke.Chromancer.Rendering`.
 - `tests/Spectral.Tests/`, `tests/Assets.Tests/`, `tests/Rendering.Tests/`
   — xUnit test projects, one per library, mirroring the `src/` project
   they cover.
-- `TestSDL.slnx` (repo root) — modern XML solution file, `/src/` and
+- `Chromancer.slnx` (repo root) — modern XML solution file, `/src/` and
   `/tests/` solution folders.
 
 ## Development Commands
@@ -95,10 +95,10 @@ Standard `dotnet` CLI only — no custom scripts exist anywhere in the
 repo.
 
 ```bash
-dotnet build TestSDL.slnx          # build the solution
+dotnet build Chromancer.slnx          # build the solution
 dotnet run --project src/App       # run the app (opens an SDL window; requires an X11 display)
 dotnet build src/App/App.csproj    # build just the App project directly
-dotnet test TestSDL.slnx           # run the test suite (Spectral.Tests, Assets.Tests, Rendering.Tests)
+dotnet test Chromancer.slnx           # run the test suite (Spectral.Tests, Assets.Tests, Rendering.Tests)
 ```
 
 There is no lint/format command configured (no `.editorconfig`, no
@@ -106,7 +106,7 @@ analyzers/StyleCop referenced in `App.csproj`).
 
 ## Code Conventions & Common Patterns
 
-- **Namespaces** — The entire project lives in the `Hilke` namespace.
+- **Namespaces** — The entire project lives under the `Hilke.Chromancer` root namespace, with each project further namespaced by name (e.g. `Hilke.Chromancer.Rendering`).
 - **PascalCase** for types/methods/public members; `_camelCase` for
   private fields (e.g. `_xiOpcode`, `_mouseById`), matching standard
   C# style.
@@ -205,7 +205,7 @@ analyzers/StyleCop referenced in `App.csproj`).
 - `src/App/App.csproj`, `src/XInput2Input/XInput2Input.csproj`,
   `src/Spectral/Spectral.csproj`, `src/Assets/Assets.csproj`,
   `src/Rendering/Rendering.csproj` — project configs (see below).
-- `TestSDL.slnx` — solution file.
+- `Chromancer.slnx` — solution file.
 
 ## Runtime/Tooling Preferences
 
@@ -235,7 +235,7 @@ analyzers/StyleCop referenced in `App.csproj`).
 **xUnit**, via `tests/Spectral.Tests/`, `tests/Assets.Tests/`, and
 `tests/Rendering.Tests/` (the only three test projects so far;
 `src/App` and `src/XInput2Input` have no tests). Run the whole suite
-with `dotnet test TestSDL.slnx`, or target a project directly, e.g.
+with `dotnet test Chromancer.slnx`, or target a project directly, e.g.
 `dotnet test tests/Spectral.Tests/Spectral.Tests.csproj`. There is no
 `.github/workflows` or other CI config yet — tests run locally only.
 

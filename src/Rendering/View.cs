@@ -1,12 +1,12 @@
 using System;
+using Hilke.Chromancer.Spectral;
 using Silk.NET.OpenGL;
-using Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
-/// Renders one <see cref="Rendering.Scene"/> through one <see cref="Rendering.Camera"/> into
-/// one <see cref="Rendering.Viewport"/>-sized sub-rectangle of the default framebuffer.
+/// Renders one <see cref="Hilke.Chromancer.Rendering.Scene"/> through one <see cref="Hilke.Chromancer.Rendering.Camera"/> into
+/// one <see cref="Hilke.Chromancer.Rendering.Viewport"/>-sized sub-rectangle of the default framebuffer.
 /// Internally *is* the two-stage spectral pipeline (<see cref="SpectralShadingPass"/> then
 /// <see cref="SpectralResolvePass"/>) that used to be assembled by hand in
 /// <c>Program.OnLoad</c> — <see cref="Execute"/> just runs both stages in order against the
@@ -19,7 +19,7 @@ namespace Rendering;
 /// <see cref="SpectralShadingPass"/>, which owns and disposes the target it is constructed
 /// with — and the resolve shader <see cref="SpectralResolvePass"/> loads through the supplied
 /// <see cref="IShaderService"/>, the same loading path that used to be wired by hand in
-/// <c>Program.OnLoad</c>. <see cref="Rendering.Scene"/>'s shading materials load their own
+/// <c>Program.OnLoad</c>. <see cref="Hilke.Chromancer.Rendering.Scene"/>'s shading materials load their own
 /// shaders through that same <see cref="IShaderService"/> (see <see cref="IMaterialFamily{TParameters}"/>),
 /// so this pass never resolves a shading shader path itself.
 ///

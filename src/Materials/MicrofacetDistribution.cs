@@ -1,6 +1,6 @@
 using System;
 
-namespace Materials;
+namespace Hilke.Chromancer.Materials;
 
 /// <summary>
 /// Which statistical normal distribution function (NDF) models the microfacet population

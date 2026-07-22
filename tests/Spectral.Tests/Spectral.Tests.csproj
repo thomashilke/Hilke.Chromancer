@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Hilke.Chromancer.Spectral.Tests</RootNamespace>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
@@ -17,5 +17,4 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Spectral\Spectral.csproj" />
   </ItemGroup>
-
 </Project>

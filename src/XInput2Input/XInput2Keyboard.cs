@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Silk.NET.Input;
 
-namespace XInput2Input;
+namespace Hilke.Chromancer.XInput2Input;
 
 internal class XInput2Keyboard : IKeyboard
 {
@@ -18,13 +18,15 @@ internal class XInput2Keyboard : IKeyboard
 
     internal void RaiseChar(char c) => KeyChar?.Invoke(this, c);
 
-    public int DeviceId { get;  }
-
-
+    public int DeviceId { get; }
 
     public IReadOnlyList<Key> SupportedKeys => throw new NotImplementedException();
 
-    public string ClipboardText { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
+    public string ClipboardText
+    {
+        get => throw new NotImplementedException();
+        set => throw new NotImplementedException();
+    }
 
     public string Name { get; }
 

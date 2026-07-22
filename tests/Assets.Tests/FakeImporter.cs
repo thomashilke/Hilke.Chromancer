@@ -1,7 +1,7 @@
 using System;
-using Assets;
+using Hilke.Chromancer.Assets;
 
-namespace Assets.Tests;
+namespace Hilke.Chromancer.Assets.Tests;
 
 /// <summary>
 /// A deterministic <see cref="IAssetImporter{T}"/> test double: no disk I/O, no timing —

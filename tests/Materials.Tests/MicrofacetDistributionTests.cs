@@ -1,8 +1,8 @@
 using System;
-using Materials;
+using Hilke.Chromancer.Materials;
 using Xunit;
 
-namespace Materials.Tests;
+namespace Hilke.Chromancer.Materials.Tests;
 
 public class MicrofacetDistributionTests
 {

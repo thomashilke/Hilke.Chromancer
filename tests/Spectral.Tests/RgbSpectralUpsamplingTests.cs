@@ -1,8 +1,8 @@
 using System;
-using Spectral;
+using Hilke.Chromancer.Spectral;
 using Xunit;
 
-namespace Spectral.Tests;
+namespace Hilke.Chromancer.Spectral.Tests;
 
 public class RgbSpectralUpsamplingTests
 {

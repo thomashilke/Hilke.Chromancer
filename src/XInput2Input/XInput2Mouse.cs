@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using Silk.NET.Input;
 
-namespace XInput2Input;
+namespace Hilke.Chromancer.XInput2Input;
 
 internal class XInput2Mouse : IMouse
 {
@@ -20,12 +20,12 @@ internal class XInput2Mouse : IMouse
     }
 
     internal void RaiseMouseDown(MouseButton button) => MouseDown?.Invoke(this, button);
+
     internal void RaiseMouseUp(MouseButton button) => MouseUp?.Invoke(this, button);
 
     internal void RaiseScroll(float x, float y) => Scroll?.Invoke(this, new ScrollWheel(x, y));
 
     public int DeviceId { get; }
-
 
     public IReadOnlyList<MouseButton> SupportedButtons => throw new NotImplementedException();
 
@@ -35,8 +35,16 @@ internal class XInput2Mouse : IMouse
 
     public ICursor Cursor => throw new NotImplementedException();
 
-    public int DoubleClickTime { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
-    public int DoubleClickRange { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
+    public int DoubleClickTime
+    {
+        get => throw new NotImplementedException();
+        set => throw new NotImplementedException();
+    }
+    public int DoubleClickRange
+    {
+        get => throw new NotImplementedException();
+        set => throw new NotImplementedException();
+    }
 
     public string Name { get; }
 

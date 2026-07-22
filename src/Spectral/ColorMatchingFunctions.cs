@@ -1,6 +1,6 @@
 using System;
 
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// The CIE 1931 2-degree standard observer color-matching functions (x̄, ȳ, z̄), sampled on

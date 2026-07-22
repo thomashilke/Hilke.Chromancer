@@ -1,9 +1,9 @@
 using System;
 using System.Numerics;
-using Spectral;
+using Hilke.Chromancer.Spectral;
 using Xunit;
 
-namespace Spectral.Tests;
+namespace Hilke.Chromancer.Spectral.Tests;
 
 public class FresnelTests
 {

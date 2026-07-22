@@ -1,6 +1,6 @@
-using Spectral;
+using Hilke.Chromancer.Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// A material *family* — one light-interaction model (<see cref="LambertianMaterial"/> and

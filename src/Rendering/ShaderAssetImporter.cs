@@ -1,21 +1,21 @@
 using System;
 using System.IO;
-using Assets;
+using Hilke.Chromancer.Assets;
 using Silk.NET.OpenGL;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// Imports a single-file GLSL shader (see <see cref="GlslShaderSource"/> for the
 /// <c>#pragma vertex</c>/<c>#pragma fragment</c> convention) and compiles it into a linked
 /// <see cref="GLShaderProgram"/>. Reload re-runs this exact read+compile path — the same
-/// one used for the initial load — via <see cref="Assets.AssetManager"/>.
+/// one used for the initial load — via <see cref="Hilke.Chromancer.Assets.AssetManager"/>.
 ///
 /// <see cref="GLShaderProgram.Compile"/> throws with the GL compiler/linker info log on
-/// failure. Because <see cref="Assets.AssetManager"/> only swaps a <see cref="Handle{T}"/>'s
+/// failure. Because <see cref="Hilke.Chromancer.Assets.AssetManager"/> only swaps a <see cref="Handle{T}"/>'s
 /// value after <see cref="Import"/> returns successfully, a failed reload leaves the
 /// previously compiled (last-good) program in place and surfaces the error via
-/// <see cref="Assets.AssetManager.AssetReloadFailed"/> instead of crashing or blanking the
+/// <see cref="Hilke.Chromancer.Assets.AssetManager.AssetReloadFailed"/> instead of crashing or blanking the
 /// view — the "fallback-to-last-good-binary" behavior requires no extra logic here.
 /// </summary>
 public sealed class ShaderAssetImporter : IAssetImporter<GLShaderProgram>

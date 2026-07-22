@@ -1,6 +1,6 @@
 using System;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// One stage of a <see cref="RenderPipeline"/>. A pass owns whatever GL resources it needs

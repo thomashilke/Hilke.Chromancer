@@ -1,6 +1,6 @@
 using System;
 
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// Upsamples an RGB reflectance color into a smooth <see cref="SigmoidPolynomial"/>
@@ -10,7 +10,7 @@ namespace Spectral;
 /// that same Gauss-Newton optimization directly per call — the "no LUT available" path the
 /// paper also describes — which keeps this self-contained at the cost of import-time (not
 /// render-time) cost. Callers that upsample many pixels (see
-/// <c>Assets.SpectralImageSource</c>) should cache results by RGB value, since real images
+/// <c>Hilke.Chromancer.Assets.SpectralImageSource</c>) should cache results by RGB value, since real images
 /// typically reuse far fewer distinct colors than they have pixels.
 /// </summary>
 public static class RgbSpectralUpsampling

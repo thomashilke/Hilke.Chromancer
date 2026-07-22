@@ -1,7 +1,7 @@
 using System;
 using Silk.NET.OpenGL;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// Bundles a <see cref="GLFramebuffer"/> with the <see cref="GLTexture"/>s it owns — a pass

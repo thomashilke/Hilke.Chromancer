@@ -303,7 +303,7 @@ convention of "own project per concern"). Rejected for now:
 ## Migration steps
 
 Each step keeps the app buildable and runnable; verify with
-`dotnet build TestSDL.slnx` and `dotnet run --project src/App` (visual
+`dotnet build Chromancer.slnx` and `dotnet run --project src/App` (visual
 smoke test: sphere still renders, spins, hot-reload still works) after
 every step, not just at the end.
 

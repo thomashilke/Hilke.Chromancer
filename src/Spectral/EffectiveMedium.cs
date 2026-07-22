@@ -1,7 +1,7 @@
 using System;
 using System.Numerics;
 
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// Bruggeman effective-medium approximation (EMA) for a two-phase isotropic composite —

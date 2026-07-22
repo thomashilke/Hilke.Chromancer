@@ -1,9 +1,9 @@
 using System;
 using System.IO;
-using Assets;
+using Hilke.Chromancer.Assets;
 using Xunit;
 
-namespace Assets.Tests;
+namespace Hilke.Chromancer.Assets.Tests;
 
 public class AssetManagerTests
 {

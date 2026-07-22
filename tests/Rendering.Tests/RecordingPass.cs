@@ -1,7 +1,7 @@
 using System;
-using Rendering;
+using Hilke.Chromancer.Rendering;
 
-namespace Rendering.Tests;
+namespace Hilke.Chromancer.Rendering.Tests;
 
 /// <summary>
 /// A GL-free <see cref="IRenderPass"/> test double: records when it was executed and

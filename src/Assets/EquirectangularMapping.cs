@@ -1,14 +1,14 @@
 using System;
 using System.Numerics;
 
-namespace Assets;
+namespace Hilke.Chromancer.Assets;
 
 /// <summary>
 /// Direction &lt;-&gt; equirectangular-UV mapping shared by the CPU-side environment-map
 /// convolutions (<see cref="EnvironmentIrradianceMap"/>, <see cref="EnvironmentSpecularPrefilter"/>)
 /// and, ported by hand into GLSL (no <c>#include</c> mechanism here — the same duplication
 /// <c>ggxD</c>/<c>ggxG1</c> already accept), both fragment shaders that sample the resulting
-/// textures. Y-up, matching <see cref="Rendering.Camera.ViewMatrix"/>'s
+/// textures. Y-up, matching <see cref="Hilke.Chromancer.Rendering.Camera.ViewMatrix"/>'s
 /// <see cref="Vector3.UnitY"/> up / <c>-Vector3.UnitZ</c> forward convention: <c>u=0.5,v=0.5</c>
 /// faces <c>(0,0,-1)</c>; <c>v=0</c> is the +Y pole.
 /// </summary>

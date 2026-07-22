@@ -1,6 +1,6 @@
 using System;
 
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// CIE 1931 XYZ tristimulus values. Carries whatever physical unit the spectral quantity

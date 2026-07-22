@@ -1,6 +1,6 @@
 using System.IO;
 
-namespace Assets;
+namespace Hilke.Chromancer.Assets;
 
 /// <summary>
 /// Trivial <see cref="IAssetImporter{T}"/> that reads a file's full text content. Exists to

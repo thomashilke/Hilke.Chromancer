@@ -1,9 +1,9 @@
 using System;
 using System.Numerics;
+using Hilke.Chromancer.Spectral;
 using Silk.NET.OpenGL;
-using Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// Thin RAII wrapper over a linked OpenGL shader program. Owns exactly one GL program name

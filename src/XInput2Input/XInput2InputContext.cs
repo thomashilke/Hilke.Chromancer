@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Silk.NET.Input;
 
-namespace XInput2Input;
+namespace Hilke.Chromancer.XInput2Input;
 
 public class XInput2InputContext : IInputContext
 {

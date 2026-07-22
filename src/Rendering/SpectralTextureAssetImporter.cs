@@ -1,9 +1,9 @@
 using System;
-using Assets;
+using Hilke.Chromancer.Assets;
+using Hilke.Chromancer.Spectral;
 using Silk.NET.OpenGL;
-using Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// Imports a color image, upsamples it to a per-texel Jakob-Hanika spectral-reflectance

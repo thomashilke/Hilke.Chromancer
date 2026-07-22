@@ -1,6 +1,6 @@
 using System;
 
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// An N-sample vector of spectral values tagged with the <see cref="SpectralRange"/> it was

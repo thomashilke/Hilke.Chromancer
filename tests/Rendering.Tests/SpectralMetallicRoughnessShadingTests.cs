@@ -1,10 +1,10 @@
 using System.Numerics;
-using Materials;
-using Rendering;
-using Spectral;
+using Hilke.Chromancer.Materials;
+using Hilke.Chromancer.Rendering;
+using Hilke.Chromancer.Spectral;
 using Xunit;
 
-namespace Rendering.Tests;
+namespace Hilke.Chromancer.Rendering.Tests;
 
 public class SpectralMetallicRoughnessShadingTests
 {
@@ -64,9 +64,9 @@ public class SpectralMetallicRoughnessShadingTests
         // wi = wo = n puts the half-vector exactly on the macro normal (cosThetaM = 1,
         // cosThetaIH = 1 so the Schlick term (1 - cosThetaIH)^5 vanishes and F = F0
         // exactly) -- evaluate the model's own D/G building blocks (same GGX/Smith math
-        // Materials.MicrofacetBrdf uses) independently, and confirm Shade wires them into
+        // Hilke.Chromancer.Materials.MicrofacetBrdf uses) independently, and confirm Shade wires them into
         // diffuse + specular with no bugs in the composition. Mirrors
-        // Materials.Tests.MicrofacetBrdfTests's "manual D*G*F composition" pattern.
+        // Hilke.Chromancer.Materials.Tests.MicrofacetBrdfTests's "manual D*G*F composition" pattern.
         const double roughness = 0.3;
         var cmf = CieObserver.Resample(Range);
         var illuminant = StandardIlluminants.D65(Range);

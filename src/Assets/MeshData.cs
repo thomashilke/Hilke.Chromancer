@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 
-namespace Assets;
+namespace Hilke.Chromancer.Assets;
 
 /// <summary>
 /// One vertex's worth of the geometry attributes the feature plan's Geometry section calls

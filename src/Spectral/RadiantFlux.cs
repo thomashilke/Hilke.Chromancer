@@ -1,6 +1,6 @@
 using System;
 
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// Total radiant power, $\Phi$, in watts — the wavelength integral of a spectral flux density

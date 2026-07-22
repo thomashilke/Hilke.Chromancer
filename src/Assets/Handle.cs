@@ -1,6 +1,6 @@
 using System;
 
-namespace Assets;
+namespace Hilke.Chromancer.Assets;
 
 /// <summary>
 /// A stable indirection to an asset's current value. Consumers keep this handle — not the

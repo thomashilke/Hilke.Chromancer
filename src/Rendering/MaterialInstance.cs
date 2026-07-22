@@ -1,7 +1,7 @@
 using System;
-using Spectral;
+using Hilke.Chromancer.Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// One <see cref="SceneEntity"/>'s instance of a material family's parameter set — pairs a

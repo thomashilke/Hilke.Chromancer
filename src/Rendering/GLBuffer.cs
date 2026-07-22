@@ -1,7 +1,7 @@
 using System;
 using Silk.NET.OpenGL;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// Thin RAII wrapper over an OpenGL buffer object (VBO/EBO/UBO/...). Owns exactly one GL

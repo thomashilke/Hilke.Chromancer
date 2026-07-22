@@ -1,10 +1,10 @@
 using System;
 using System.IO;
-using Assets;
+using Hilke.Chromancer.Assets;
+using Hilke.Chromancer.Spectral;
 using Silk.NET.OpenGL;
-using Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// Scene-wide image-based ambient light: loads an equirectangular environment map from disk

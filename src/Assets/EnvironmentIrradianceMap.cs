@@ -1,8 +1,8 @@
 using System;
 using System.Numerics;
-using Spectral;
+using Hilke.Chromancer.Spectral;
 
-namespace Assets;
+namespace Hilke.Chromancer.Assets;
 
 /// <summary>
 /// GL-free CPU-side convolution of an equirectangular environment map (<see cref="LdrImage"/>)

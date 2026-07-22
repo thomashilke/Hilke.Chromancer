@@ -1,13 +1,13 @@
 using System.Collections.Generic;
 using System.Numerics;
-using Spectral;
+using Hilke.Chromancer.Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// One drawable object in a <see cref="Scene"/>: a mesh, its world placement, and the
 /// <see cref="IMaterial"/> describing how it scatters light. <see cref="Mesh"/>
-/// stays a plain <see cref="GLMesh"/> rather than <c>Assets.Handle&lt;GLMesh&gt;</c> —
+/// stays a plain <see cref="GLMesh"/> rather than <c>Hilke.Chromancer.Assets.Handle&lt;GLMesh&gt;</c> —
 /// today's meshes are
 /// procedurally generated (<see cref="SphereMeshGenerator"/>), not imported through the
 /// hot-reload asset pipeline, so there is no indirection to preserve yet; a hot-reloadable

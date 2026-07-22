@@ -1,4 +1,4 @@
-namespace Assets;
+namespace Hilke.Chromancer.Assets;
 
 /// <summary>
 /// Imports an asset of type <typeparamref name="T"/> from an absolute file path. Called

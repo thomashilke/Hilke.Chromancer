@@ -1,6 +1,6 @@
 using System;
 
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// Tabulated $n(\lambda) + i k(\lambda)$ presets for real materials. <see cref="Gold"/> and

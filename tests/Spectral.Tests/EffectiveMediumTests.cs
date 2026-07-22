@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace Spectral.Tests;
+namespace Hilke.Chromancer.Spectral.Tests;
 
 public class EffectiveMediumTests
 {

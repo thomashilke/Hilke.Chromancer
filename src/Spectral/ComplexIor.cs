@@ -1,7 +1,7 @@
 using System;
 using System.Numerics;
 
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// Complex index of refraction, $\tilde{n}(\lambda) = n(\lambda) + i k(\lambda)$, sampled on a <see cref="SpectralRange"/>.

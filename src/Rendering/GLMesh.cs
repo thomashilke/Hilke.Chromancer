@@ -1,7 +1,7 @@
 using System;
 using Silk.NET.OpenGL;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// Thin RAII wrapper bundling a <see cref="GLVertexArray"/>, an interleaved-vertex
@@ -10,8 +10,8 @@ namespace Rendering;
 /// prototype-grade "one mesh format" scope of the feature plan's mesh hot-reload step:
 /// position (vec3, location 0), normal (vec3, location 1), texcoord (vec2, location 2),
 /// tangent (vec4, location 3), interleaved, stride <see cref="FloatsPerVertex"/> floats —
-/// the same attribute set <c>Assets.MeshData</c>/<c>Assets.MeshVertex</c> carry, which
-/// <c>Assets.MeshAssetImporter</c> flattens into this layout before constructing a
+/// the same attribute set <c>Hilke.Chromancer.Assets.MeshData</c>/<c>Hilke.Chromancer.Assets.MeshVertex</c> carry, which
+/// <c>Hilke.Chromancer.Assets.MeshAssetImporter</c> flattens into this layout before constructing a
 /// <see cref="GLMesh"/>. Deletes all three GL objects deterministically on
 /// <see cref="Dispose"/>.
 /// </summary>

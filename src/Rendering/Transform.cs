@@ -1,11 +1,11 @@
 using System.Numerics;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// Plain mutable world placement (position/rotation/scale) for a <see cref="Scene"/> entity
 /// or <see cref="Camera"/>. GL-free, no pass logic — matches the repo's "no DI, plain data +
-/// events" convention (see <c>Assets.Handle&lt;T&gt;</c>).
+/// events" convention (see <c>Hilke.Chromancer.Assets.Handle&lt;T&gt;</c>).
 /// </summary>
 public sealed class Transform
 {

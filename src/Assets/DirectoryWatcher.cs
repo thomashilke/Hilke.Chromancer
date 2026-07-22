@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 
-namespace Assets;
+namespace Hilke.Chromancer.Assets;
 
 /// <summary>
 /// Watches a directory tree for file changes and forwards them to an

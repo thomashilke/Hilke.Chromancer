@@ -1,10 +1,10 @@
 using System;
 using System.IO;
 using System.Threading;
-using Assets;
+using Hilke.Chromancer.Assets;
 using Xunit;
 
-namespace Assets.Tests;
+namespace Hilke.Chromancer.Assets.Tests;
 
 /// <summary>
 /// Exercises the real watch -&gt; debounce -&gt; reload -&gt; notify pipeline end-to-end: a

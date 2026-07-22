@@ -1,8 +1,8 @@
 using System;
-using Assets;
-using Spectral;
+using Hilke.Chromancer.Assets;
+using Hilke.Chromancer.Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// The metallic-roughness material family (glTF 2.0-style workflow) — paired with
@@ -16,7 +16,7 @@ namespace Rendering;
 ///
 /// Owning a real <see cref="GLShaderProgram"/> makes this GL-bound — no automated test
 /// exists for it; verify by running the app (see <c>AGENTS.md</c>'s Testing &amp; QA
-/// section). <c>Rendering.Tests.FakeMaterial</c> stands in for tests that only need *some*
+/// section). <c>Hilke.Chromancer.Rendering.Tests.FakeMaterial</c> stands in for tests that only need *some*
 /// <see cref="IMaterial"/> on an entity.
 /// </summary>
 public sealed class MetallicRoughnessMaterial
@@ -25,7 +25,7 @@ public sealed class MetallicRoughnessMaterial
     /// <summary>One entity's instance of the metallic-roughness family's parameter set:
     /// a per-band base color (used as diffuse albedo when dielectric and as specular F0
     /// when metallic), a metalness scalar (0 = dielectric, 1 = metal), and a perceptual
-    /// roughness scalar (alpha = roughness^2, per <see cref="Materials.MicrofacetBrdf"/>'s
+    /// roughness scalar (alpha = roughness^2, per <see cref="Hilke.Chromancer.Materials.MicrofacetBrdf"/>'s
     /// remap).</summary>
     public readonly record struct Parameters(
         SpectralDistribution BaseColor,

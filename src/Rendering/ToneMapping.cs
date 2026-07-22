@@ -1,6 +1,6 @@
 using System;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>Selectable tone-mapping operators for <see cref="SpectralResolve"/>/
 /// <see cref="SpectralResolvePass"/>, replacing the shading skeleton's fixed

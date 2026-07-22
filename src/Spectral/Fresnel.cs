@@ -1,7 +1,7 @@
 using System;
 using System.Numerics;
 
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// Unpolarized Fresnel reflectance from the generalized complex-index formulation, valid

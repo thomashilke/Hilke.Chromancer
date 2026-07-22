@@ -1,6 +1,6 @@
 using System;
 
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// A smooth, bounded reflectance-spectrum model: sigmoid(c2*x^2 + c1*x + c0), where x is

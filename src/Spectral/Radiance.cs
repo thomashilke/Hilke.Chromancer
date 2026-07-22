@@ -1,4 +1,4 @@
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// Spectral radiance, $L(\lambda)$: radiant power per unit wavelength, per unit projected area,

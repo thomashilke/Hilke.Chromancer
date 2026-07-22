@@ -1,9 +1,9 @@
 using System;
 using System.Numerics;
-using Materials;
-using Spectral;
+using Hilke.Chromancer.Materials;
+using Hilke.Chromancer.Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// GL-free reference implementation of the per-band metallic-roughness (glTF 2.0-style)

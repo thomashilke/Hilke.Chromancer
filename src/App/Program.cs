@@ -1,13 +1,15 @@
 ﻿using System;
 using System.IO;
 using System.Numerics;
-using Assets;
-using Rendering;
+using Hilke.Chromancer.Assets;
+using Hilke.Chromancer.Rendering;
+using Hilke.Chromancer.Spectral;
+using Hilke.Chromancer.XInput2Input;
 using Silk.NET.Input;
 using Silk.NET.Maths;
 using Silk.NET.Windowing;
-using Spectral;
-using XInput2Input;
+
+namespace Hilke.Chromancer.App;
 
 public class Program
 {
@@ -43,7 +45,7 @@ public class Program
 
     /// <summary>Fires while the window is about to close but the GL context is still
     /// alive — releases the GL-owned resources <see cref="OnLoad"/> created outside the
-    /// pipeline (the pipeline's own passes are disposed by <see cref="Rendering.RenderHost"/>
+    /// pipeline (the pipeline's own passes are disposed by <see cref="Hilke.Chromancer.Rendering.RenderHost"/>
     /// itself at the same point). Disposing these after <see cref="RenderHost.Run"/>
     /// returns is too late: by then the native context is already torn down.</summary>
     private static void OnClosing()
@@ -221,17 +223,17 @@ public class Program
     }
 
     /// <summary>Walks up from the running assembly's directory to find the repo root
-    /// (identified by <c>TestSDL.slnx</c>), so asset paths resolve the same whether the app
+    /// (identified by <c>Chromancer.slnx</c>), so asset paths resolve the same whether the app
     /// is launched via <c>dotnet run</c> or the built executable directly.</summary>
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "TestSDL.slnx")))
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Chromancer.slnx")))
             dir = dir.Parent;
 
         return dir?.FullName
             ?? throw new InvalidOperationException(
-                "Could not locate repo root (TestSDL.slnx not found in any parent directory)."
+                "Could not locate repo root (Chromancer.slnx not found in any parent directory)."
             );
     }
 

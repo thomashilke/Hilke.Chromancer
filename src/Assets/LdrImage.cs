@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using StbImageSharp;
 
-namespace Assets;
+namespace Hilke.Chromancer.Assets;
 
 /// <summary>
 /// A decoded 8-bit-per-channel RGBA image, sRGB-encoded per convention for on-disk color

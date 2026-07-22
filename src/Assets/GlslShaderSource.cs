@@ -1,6 +1,6 @@
 using System;
 
-namespace Assets;
+namespace Hilke.Chromancer.Assets;
 
 /// <summary>
 /// Splits a single hot-reloadable GLSL source file into its vertex and fragment stages.

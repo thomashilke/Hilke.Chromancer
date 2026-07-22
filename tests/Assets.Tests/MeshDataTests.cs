@@ -2,7 +2,7 @@ using System;
 using System.Numerics;
 using Xunit;
 
-namespace Assets.Tests;
+namespace Hilke.Chromancer.Assets.Tests;
 
 /// <summary>
 /// Covers <see cref="MeshVertex"/>/<see cref="MeshData"/> in isolation — plain, GL-free,

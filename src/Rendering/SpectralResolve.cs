@@ -1,8 +1,8 @@
 using System;
 using System.Numerics;
-using Spectral;
+using Hilke.Chromancer.Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// GL-free reference implementation of the resolve step <see cref="SpectralResolvePass"/>'s

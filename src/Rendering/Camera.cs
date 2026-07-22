@@ -1,10 +1,10 @@
 using System;
 using System.Numerics;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
-/// World placement (a <see cref="Rendering.Transform"/>) composed with the lens/sensor optics
+/// World placement (a <see cref="Hilke.Chromancer.Rendering.Transform"/>) composed with the lens/sensor optics
 /// of a <see cref="ThinLensCamera"/> and the field-of-view/clip-plane parameters needed to
 /// build a projection matrix. <see cref="ThinLensCamera"/> stays optics/sensor-only on
 /// purpose (see its own doc comment); <see cref="Camera"/> is the seam that adds "where is
@@ -14,22 +14,22 @@ public sealed class Camera
 {
     /// <summary>1 world unit = 1 meter, matching the scene's existing scale (a unit-radius
     /// sphere, camera placed a few units away) — the conversion <see cref="NearPlane"/> uses
-    /// to turn <see cref="Rendering.ThinLensCamera.FocalLengthMm"/> (mm) into world units.</summary>
+    /// to turn <see cref="Hilke.Chromancer.Rendering.ThinLensCamera.FocalLengthMm"/> (mm) into world units.</summary>
     private const double MillimetersPerWorldUnit = 1000.0;
 
     public Transform Transform { get; } = new();
     public ThinLensCamera Lens { get; set; }
 
     /// <summary>Vertical field of view, deduced from the lens — see <see
-    /// cref="Rendering.ThinLensCamera.FieldOfViewYRadians"/>. Not independently settable:
+    /// cref="Hilke.Chromancer.Rendering.ThinLensCamera.FieldOfViewYRadians"/>. Not independently settable:
     /// it's a property of the optics, not a free camera-level knob (changing it means
     /// changing the lens/sensor, i.e. <see cref="Lens"/>).</summary>
     public float FieldOfViewYRadians => (float)Lens.FieldOfViewYRadians;
 
     /// <summary>Near clip plane, taken to be the physical plane the lens/aperture itself
-    /// sits at: the eye is placed at the sensor (per <see cref="Rendering.ThinLensCamera"/>'s
+    /// sits at: the eye is placed at the sensor (per <see cref="Hilke.Chromancer.Rendering.ThinLensCamera"/>'s
     /// "sensor sits at the lens's focal plane" model), so the lens is exactly <see
-    /// cref="Rendering.ThinLensCamera.FocalLengthMm"/> away — converted from mm to world
+    /// cref="Hilke.Chromancer.Rendering.ThinLensCamera.FocalLengthMm"/> away — converted from mm to world
     /// units. A genuinely optics-derived value instead of an arbitrary rendering constant.
     /// Not independently settable, for the same reason as <see cref="FieldOfViewYRadians"/>.
     /// </summary>

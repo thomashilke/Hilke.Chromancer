@@ -1,6 +1,6 @@
 using System;
 
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// Defines a stratified wavelength sampling: <see cref="SampleCount"/> equal-width bands

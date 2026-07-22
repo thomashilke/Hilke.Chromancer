@@ -1,7 +1,7 @@
 using System;
-using Spectral;
+using Hilke.Chromancer.Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// A glass's refractive index as a function of wavelength, $n(\lambda)$. Two closed-form models are
@@ -31,13 +31,13 @@ public static class FraunhoferLines
 }
 
 /// <summary>Shared helpers over any <see cref="IGlassDispersion"/>: sampling onto a
-/// <see cref="Spectral.SpectralRange"/> (the same per-band resampling
-/// <see cref="Spectral.ComplexIor"/> already performs for material IORs) and computing the
+/// <see cref="Hilke.Chromancer.Spectral.SpectralRange"/> (the same per-band resampling
+/// <see cref="Hilke.Chromancer.Spectral.ComplexIor"/> already performs for material IORs) and computing the
 /// standard nd/Abbe-number pair a glass is characterized by.</summary>
 public static class GlassDispersionExtensions
 {
     /// <summary>Samples $n(\lambda)$ at each band center of <paramref name="range"/>, exactly the
-    /// way <see cref="Spectral.ComplexIor"/> resamples imported $n(\lambda)$/$k(\lambda)$ tables onto the
+    /// way <see cref="Hilke.Chromancer.Spectral.ComplexIor"/> resamples imported $n(\lambda)$/$k(\lambda)$ tables onto the
     /// render's wavelength bins.</summary>
     public static SpectralDistribution ToSpectralDistribution(
         this IGlassDispersion glass,

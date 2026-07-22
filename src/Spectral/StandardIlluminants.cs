@@ -1,4 +1,4 @@
-namespace Spectral;
+namespace Hilke.Chromancer.Spectral;
 
 /// <summary>
 /// Reference illuminant spectral power distributions, sourced from ISO/CIE 11664-2:2022

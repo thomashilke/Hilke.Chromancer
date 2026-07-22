@@ -1,9 +1,9 @@
 using System.Numerics;
-using Rendering;
-using Spectral;
+using Hilke.Chromancer.Rendering;
+using Hilke.Chromancer.Spectral;
 using Xunit;
 
-namespace Rendering.Tests;
+namespace Hilke.Chromancer.Rendering.Tests;
 
 public class SceneTests
 {

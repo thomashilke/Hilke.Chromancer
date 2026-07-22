@@ -1,11 +1,11 @@
 using System;
 using System.IO;
 using System.Reflection;
-using Assets;
-using Spectral;
+using Hilke.Chromancer.Assets;
+using Hilke.Chromancer.Spectral;
 using Xunit;
 
-namespace Assets.Tests;
+namespace Hilke.Chromancer.Assets.Tests;
 
 public class SpectralImageSourceTests
 {

@@ -1,9 +1,9 @@
 using System;
 using System.Numerics;
+using Hilke.Chromancer.Spectral;
 using Silk.NET.OpenGL;
-using Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// First stage of the spectral shading pipeline skeleton (feature plan: "Spectral shading

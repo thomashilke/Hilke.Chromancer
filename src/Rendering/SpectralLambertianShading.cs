@@ -1,7 +1,7 @@
 using System;
-using Spectral;
+using Hilke.Chromancer.Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// GL-free reference implementation of the per-band Lambertian formula

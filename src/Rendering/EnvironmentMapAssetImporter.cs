@@ -1,9 +1,9 @@
 using System;
-using Assets;
+using Hilke.Chromancer.Assets;
+using Hilke.Chromancer.Spectral;
 using Silk.NET.OpenGL;
-using Spectral;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>Both GL textures an <see cref="EnvironmentLight"/> needs, produced by one
 /// <see cref="EnvironmentMapAssetImporter.Import"/> call from one on-disk file.</summary>

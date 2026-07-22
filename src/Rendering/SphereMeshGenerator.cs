@@ -1,12 +1,12 @@
 using System;
 using System.Numerics;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// Generates a unit-radius UV sphere's interleaved vertex/index data in the exact layout
 /// <see cref="GLMesh"/> expects (position, normal, texcoord, tangent — see
-/// <see cref="GLMesh.FloatsPerVertex"/>). Kept GL-free, like <c>Assets.MeshData</c>, so the
+/// <see cref="GLMesh.FloatsPerVertex"/>). Kept GL-free, like <c>Hilke.Chromancer.Assets.MeshData</c>, so the
 /// geometry itself is unit-testable without a GL context; it exists to give
 /// <see cref="SpectralShadingPass"/> a validation scene (a single Lambertian sphere, per the
 /// feature plan) before any real asset-imported mesh is wired in.

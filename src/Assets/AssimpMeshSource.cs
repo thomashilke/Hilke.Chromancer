@@ -2,7 +2,7 @@ using System;
 using System.Numerics;
 using Silk.NET.Assimp;
 
-namespace Assets;
+namespace Hilke.Chromancer.Assets;
 
 /// <summary>
 /// Loads the first mesh of a 3D model file into a GL-free <see cref="MeshData"/>, via

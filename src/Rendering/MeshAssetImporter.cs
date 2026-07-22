@@ -1,8 +1,8 @@
 using System;
-using Assets;
+using Hilke.Chromancer.Assets;
 using Silk.NET.OpenGL;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// Imports a 3D model file's first mesh (see <see cref="AssimpMeshSource"/>, backed by

@@ -1,6 +1,6 @@
-using Assets;
+using Hilke.Chromancer.Assets;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// Loads GLSL shader programs by relative path, hot-reload included. The single entry

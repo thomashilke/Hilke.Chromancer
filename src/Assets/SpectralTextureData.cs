@@ -1,10 +1,10 @@
 using System;
 
-namespace Assets;
+namespace Hilke.Chromancer.Assets;
 
 /// <summary>
 /// CPU-side result of upsampling every texel of a color image from sRGB to a Jakob-Hanika
-/// <see cref="Spectral.SigmoidPolynomial"/> reflectance spectrum (see
+/// <see cref="Hilke.Chromancer.Spectral.SigmoidPolynomial"/> reflectance spectrum (see
 /// <see cref="SpectralImageSource"/>). Stored as 3 floats per texel — the polynomial's
 /// C0/C1/C2 — the "coefficient texture" layout <see cref="SpectralTextureAssetImporter"/>
 /// uploads verbatim; a shader evaluates <c>Sigmoid(C2*x^2 + C1*x + C0)</c> per wavelength

@@ -1,13 +1,13 @@
-using Rendering;
-using Spectral;
+using Hilke.Chromancer.Rendering;
+using Hilke.Chromancer.Spectral;
 using Xunit;
 
-namespace Rendering.Tests;
+namespace Hilke.Chromancer.Rendering.Tests;
 
 public class SpectralLambertianShadingTests
 {
     // Published CIE D65 white point (ISO/CIE 11664-2:2022 / IEC 61966-2-1), same reference
-    // Spectral.Tests.CieObserverTests validates the raw CMF/illuminant integration against.
+    // Hilke.Chromancer.Spectral.Tests.CieObserverTests validates the raw CMF/illuminant integration against.
     private const double D65WhitePointX = 0.3127;
     private const double D65WhitePointY = 0.3290;
 

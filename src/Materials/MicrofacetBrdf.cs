@@ -1,8 +1,8 @@
 using System;
 using System.Numerics;
-using Spectral;
+using Hilke.Chromancer.Spectral;
 
-namespace Materials;
+namespace Hilke.Chromancer.Materials;
 
 /// <summary>
 /// The macroscopic material layer: a standard statistical microfacet BRDF (GGX or

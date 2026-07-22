@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Assets;
+using Hilke.Chromancer.Assets;
 using Silk.NET.OpenGL;
 
-namespace Rendering;
+namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// <see cref="IShaderService"/> built on <see cref="AssetManager"/>: resolves shader paths
