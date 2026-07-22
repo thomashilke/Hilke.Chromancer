@@ -5,8 +5,8 @@
 // Rendering.AtmosphereGpuBaker.BakeSkyRadiance -- writes per-band sky radiance (never the
 // sun disk itself, matching the CPU model) into every texel of the bound output image, an
 // equirectangular width x height x BAND_COUNT R32F Texture2DArray (see
-// Assets.EquirectangularMapping/Rendering.AtmosphereSkyTexture.ComputeViewParameters for the
-// direction<->UV convention ported below). Must run after atmosphere_transmittance.comp.glsl
+// Rendering.AtmosphereSkyTexture.UvToDirection for the horizon-biased direction<->UV
+// convention ported below). Must run after atmosphere_transmittance.comp.glsl
 // and atmosphere_multiscatter.comp.glsl's dispatches (with a GL_TEXTURE_FETCH_BARRIER_BIT in
 // between -- see Rendering.GLShaderProgram.Dispatch) since this shader samples both of their
 // outputs as uTransmittanceLut/uMultiScatterLut.
@@ -204,14 +204,20 @@ void main() {
     if (texel.x >= outSize.x || texel.y >= outSize.y)
         return;
 
-    // Assets.EquirectangularMapping.UvToDirection, Y-up: u=0.5,v=0.5 faces (0,0,-1);
-    // v=0 is the +Y pole. Already unit length.
+    // Rendering.AtmosphereSkyTexture.UvToDirection, ported: u is the standard
+    // atan2-based longitude; v applies a horizon-biased latitude warp (see that method's
+    // doc comment for why -- a uniform latitude spacing would put only ~2.8 degrees between
+    // samples straddling the horizon, where ClearSkyAtmosphere.SkyRadiance's ray march has a
+    // near-discontinuity between hitting the ground and grazing into open sky). u=0.5,v=0.5
+    // faces (0,0,-1); v=0 is the +Y pole.
     float u = (float(texel.x) + 0.5) / float(outSize.x);
     float v = (float(texel.y) + 0.5) / float(outSize.y);
     float phi = (u - 0.5) * 2.0 * PI;
-    float theta = v * PI;
-    float sinTheta = sin(theta);
-    vec3 direction = vec3(sinTheta * sin(phi), cos(theta), -sinTheta * cos(phi));
+    float a = 2.0 * v - 1.0;
+    float t = sign(a) * a * a;
+    float elevation = -t * (PI * 0.5); // +pi/2 zenith, -pi/2 nadir, 0 at the horizon
+    float sinTheta = cos(elevation); // theta = pi/2 - elevation
+    vec3 direction = vec3(sinTheta * sin(phi), sin(elevation), -sinTheta * cos(phi));
 
     // Rendering.AtmosphereSkyTexture.ComputeViewParameters, ported.
     vec3 sunDirWorld = normalize(uSunDirectionWorld);

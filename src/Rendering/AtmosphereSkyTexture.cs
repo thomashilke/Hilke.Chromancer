@@ -18,10 +18,13 @@ namespace Hilke.Chromancer.Rendering;
 /// per-pixel takes seconds for a grid this size). GL-bound (owns a real
 /// <see cref="GLTexture"/>) -- no automated test exists for this type itself; verify by
 /// running the app (see <c>AGENTS.md</c>'s Testing &amp; QA section). Its pure-math
-/// direction-to-view-parameters helper (<see cref="ComputeViewParameters"/>) is GL-free and
-/// unit tested directly (see <c>AtmosphereSkyTextureTests</c>) -- also ported into
-/// <c>assets/shaders/atmosphere_sky_radiance.comp.glsl</c>'s <c>main</c>, which must stay in
-/// lock-step with it.
+/// direction-to-view-parameters helper (<see cref="ComputeViewParameters"/>) and its
+/// horizon-biased UV mapping (<see cref="DirectionToUv"/>/<see cref="UvToDirection"/>) are
+/// both GL-free and unit tested directly (see <c>AtmosphereSkyTextureTests</c>) -- both are
+/// also ported into <c>assets/shaders/atmosphere_sky_radiance.comp.glsl</c>'s <c>main</c>
+/// (the inverse, UV -&gt; direction, used for the bake) and <c>atmosphere.glsl</c>'s
+/// <c>directionToSkyUv</c> (the forward, direction -&gt; UV, used for the background sample),
+/// both of which must stay in lock-step with the pair below.
 /// </summary>
 public sealed class AtmosphereSkyTexture : IDisposable
 {
@@ -121,6 +124,51 @@ public sealed class AtmosphereSkyTexture : IDisposable
 
         var cosAz = Vector3.Dot(dirHoriz / dirLen, sunHoriz / sunLen);
         return (viewCosZenith, Math.Clamp((double)cosAz, -1.0, 1.0));
+    }
+
+    /// <summary>Pure math, GL-free: this texture's own equirectangular direction-&gt;UV
+    /// mapping, distinct from (and NOT interchangeable with) the general-purpose
+    /// <see cref="Assets.EquirectangularMapping"/> used by imported/prefiltered environment
+    /// maps elsewhere. Longitude (<c>U</c>) is identical to that convention (Y-up,
+    /// <c>u=0.5</c> faces <c>-Z</c>), but latitude (<c>V</c>) applies a horizon-biased warp:
+    /// <see cref="ClearSkyAtmosphere.SkyRadiance"/>'s ray march has a near-discontinuity
+    /// right at the horizon (a view ray either grazes past the planet into open sky or clips
+    /// the ground and picks up its Lambertian bounce term), and a *uniform* latitude spacing
+    /// at this texture's fixed 64-row resolution puts only ~2.8 degrees between samples
+    /// there -- the texture's GL_LINEAR sampling then blends straight across that
+    /// discontinuity into a visible artificial band (exactly what it is: a linear
+    /// interpolation between two dissimilar texture samples). Concentrating texel density
+    /// at the horizon (<c>v = 0.5</c>) and easing off toward the poles (where the sky is
+    /// smooth and needs little resolution) via a signed-sqrt remap of the elevation angle
+    /// shrinks that band from ~2.8 degrees to ~0.04 degrees between the two texels
+    /// straddling the horizon -- imperceptible in practice. <see cref="UvToDirection"/> is
+    /// its exact inverse.</summary>
+    public static (double U, double V) DirectionToUv(Vector3 direction)
+    {
+        var d = Vector3.Normalize(direction);
+        var u = Math.Atan2(d.X, -d.Z) / (2.0 * Math.PI) + 0.5;
+        var y = Math.Clamp((double)d.Y, -1.0, 1.0);
+        var elevationRadians = Math.Asin(y); // +pi/2 zenith, -pi/2 nadir, 0 at the horizon
+        var t = -elevationRadians / (Math.PI / 2.0); // -1 zenith .. 0 horizon .. +1 nadir
+        var a = Math.Sign(t) * Math.Sqrt(Math.Abs(t));
+        var v = 0.5 + 0.5 * a;
+        return (u, v);
+    }
+
+    /// <summary>Exact inverse of <see cref="DirectionToUv"/> -- see its doc comment for the
+    /// horizon-biased latitude warp this undoes to recover a world direction.</summary>
+    public static Vector3 UvToDirection(double u, double v)
+    {
+        var phi = (u - 0.5) * 2.0 * Math.PI;
+        var a = 2.0 * v - 1.0;
+        var t = Math.Sign(a) * a * a;
+        var elevationRadians = -t * (Math.PI / 2.0);
+        var sinTheta = Math.Cos(elevationRadians); // theta = pi/2 - elevation
+        return new Vector3(
+            (float)(sinTheta * Math.Sin(phi)),
+            (float)Math.Sin(elevationRadians),
+            (float)(-sinTheta * Math.Cos(phi))
+        );
     }
 
     public void Dispose() => Texture.Dispose();

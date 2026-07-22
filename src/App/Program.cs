@@ -22,6 +22,7 @@ public class Program
     private static EnvironmentLight? _environmentLight;
     private static AtmosphereSkyTexture? _atmosphereSkyTexture;
     private static AtmosphereSunController? _sunController;
+    private static TurntableCameraController? _cameraController;
     private static readonly HashSet<int> _keysDown = new();
     private static double _sunAzimuthRadians;
     private static double _sunElevationRadians;
@@ -88,11 +89,6 @@ public class Program
         _atmosphereSkyTexture?.Dispose();
     }
 
-    private static void OnScroll(IMouse mouse, ScrollWheel scrollWheel)
-    {
-        //Console.WriteLine($"mouse {mouse.Index} scroll {scrollWheel.X}, {scrollWheel.Y}");
-    }
-
     private static void OnLoad()
     {
         var gl = _renderHost!.Gl!;
@@ -155,7 +151,7 @@ public class Program
             // Subtle photon shot-noise "grain" so the sensor model isn't a perfect,
             // physically-unrealistic light meter -- small enough not to swamp the scene at
             // the exposure levels this demo runs at (see ThinLensCamera.SensorNoiseAmount).
-            sensorNoiseAmount: 0.03,
+            sensorNoiseAmount: 0.01,
             exposure: exposure,
             // Generous bounds around the static calibration above (which now only serves
             // as AutoExposure's starting point, not the final word) -- wide enough to
@@ -182,13 +178,13 @@ public class Program
         // of convergence). Output is clamped to +/-0.5 stops per frame so a several-stop
         // startup gap corrects smoothly over many frames rather than snapping in one.
         var autoExposurePid = new PidController(
-            proportionalGain: 0.6,
-            integralGain: 0.1,
+            proportionalGain: 0.03,
+            integralGain: 0.005,
             derivativeGain: 0.0,
             outputMin: -0.5,
             outputMax: 0.5
         );
-        var autoExposure = new AutoExposure(autoExposurePid, targetLuminance: 0.18 * 2);
+        var autoExposure = new AutoExposure(autoExposurePid, targetLuminance: 0.18 * 1.5);
 
         // The camera used to sit at a fixed distance under an arbitrary fixed 45° FOV
         // (pre camera-lens-FOV refactor); FieldOfViewYRadians is now derived from the lens
@@ -202,7 +198,16 @@ public class Program
             previousCameraDistance
             * MathF.Tan(previousFieldOfViewYRadians * 0.5f)
             / MathF.Tan(sceneCamera.FieldOfViewYRadians * 0.5f);
-        sceneCamera.Transform.Position = new Vector3(0f, 0f, cameraDistance);
+        // Turntable camera controller: left-drag orbits, middle-drag pans, scroll zooms
+        // (see TurntableCameraController's doc comment) -- replaces what used to be a
+        // fixed Transform.Position assignment; distance/azimuth/elevation below match that
+        // old fixed placement exactly (origin-facing camera on +Z), so the first frame is
+        // unchanged.
+        _cameraController = new TurntableCameraController(
+            sceneCamera,
+            target: Vector3.Zero,
+            distanceWorld: cameraDistance
+        );
 
         var (sphereVertices, sphereIndices) = SphereMeshGenerator.Create();
         var sphereMesh = new GLMesh(gl, sphereVertices, sphereIndices);
@@ -370,11 +375,10 @@ public class Program
 
         foreach (var dev in _input.Mice)
         {
-            dev.Scroll += OnScroll;
-            dev.MouseDown += OnMouseDown;
-            dev.MouseMove += OnMouseMove;
-
-            //Console.WriteLine(dev.Name);
+            dev.Scroll += _cameraController!.OnScroll;
+            dev.MouseDown += _cameraController.OnMouseDown;
+            dev.MouseUp += _cameraController.OnMouseUp;
+            dev.MouseMove += _cameraController.OnMouseMove;
         }
 
         foreach (var dev in _input.Keyboards)
@@ -398,16 +402,6 @@ public class Program
             ?? throw new InvalidOperationException(
                 "Could not locate repo root (Chromancer.slnx not found in any parent directory)."
             );
-    }
-
-    private static void OnMouseMove(IMouse mouse, Vector2 vector)
-    {
-        //Console.WriteLine($"Mouse {mouse.Name} moved to {mouse.Position.X}, {mouse.Position.Y}");
-    }
-
-    private static void OnMouseDown(IMouse mouse, MouseButton button)
-    {
-        //Console.WriteLine($"Mouse {mouse.Name} down at {mouse.Position.X}, {mouse.Position.Y}");
     }
 
     private static void OnKeyDown(IKeyboard keyboard, Key key, int scancode)

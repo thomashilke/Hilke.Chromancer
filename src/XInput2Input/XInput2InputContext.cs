@@ -239,13 +239,54 @@ public class XInput2InputContext : IInputContext
         switch (devEvent->evtype)
         {
             case XIEvent.XI_ButtonPress:
-                mouse.RaiseMouseDown((MouseButton)devEvent->detail);
+                HandleButtonEvent(mouse, devEvent->detail, isPress: true);
                 break;
 
             case XIEvent.XI_ButtonRelease:
-                mouse.RaiseMouseUp((MouseButton)devEvent->detail);
+                HandleButtonEvent(mouse, devEvent->detail, isPress: false);
                 break;
         }
+    }
+
+    /// <summary>Routes a raw X11 button number (<see cref="X11Button"/>) to the matching
+    /// <see cref="Silk.NET.Input.MouseButton"/> down/up event, or -- for the legacy
+    /// scroll-wheel buttons -- to <see cref="XInput2Mouse.RaiseScroll"/> instead. A bare
+    /// <c>(MouseButton)detail</c> cast (this method's original implementation) is wrong:
+    /// X11's button numbering (Left=1, Middle=2, Right=3) doesn't match Silk.NET's
+    /// zero-based enum (Left=0, Right=1, Middle=2), so it silently swapped Left and Right
+    /// and left Middle correct only by coincidence -- see <see cref="X11Button"/>'s doc
+    /// comment. Scroll only fires on press (the release that immediately follows a wheel
+    /// tick carries no separate signal); unmapped buttons (6+) are ignored.</summary>
+    private static void HandleButtonEvent(XInput2Mouse mouse, int x11Button, bool isPress)
+    {
+        switch (x11Button)
+        {
+            case X11Button.Left:
+                RaiseButton(mouse, MouseButton.Left, isPress);
+                break;
+            case X11Button.Middle:
+                RaiseButton(mouse, MouseButton.Middle, isPress);
+                break;
+            case X11Button.Right:
+                RaiseButton(mouse, MouseButton.Right, isPress);
+                break;
+            case X11Button.ScrollUp:
+                if (isPress)
+                    mouse.RaiseScroll(0f, 1f);
+                break;
+            case X11Button.ScrollDown:
+                if (isPress)
+                    mouse.RaiseScroll(0f, -1f);
+                break;
+        }
+    }
+
+    private static void RaiseButton(XInput2Mouse mouse, MouseButton button, bool isPress)
+    {
+        if (isPress)
+            mouse.RaiseMouseDown(button);
+        else
+            mouse.RaiseMouseUp(button);
     }
 
     public nint Handle => throw new NotImplementedException();

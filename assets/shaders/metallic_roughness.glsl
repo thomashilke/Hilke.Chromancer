@@ -67,6 +67,7 @@ uniform float uEnvironmentMaxLod; // Rendering.EnvironmentLight.MaxLod
 const float PI = 3.14159265358979323846;
 const float DIELECTRIC_F0 = 0.04;
 const float MIN_ALPHA = 1e-4;
+const float MIN_COS_THETA_O = 1e-2;
 
 // GGX (Trowbridge-Reitz) normal distribution function -- mirrors
 // Materials.MicrofacetDistribution.D's MicrofacetDistributionType.Ggx branch.
@@ -107,7 +108,18 @@ vec2 directionToEquirectangularUv(vec3 d) {
 void main() {
     vec3 n = normalize(vWorldNormal);
     vec3 wo = normalize(uCameraPositionWorld - vWorldPos);
-    float cosThetaO = dot(n, wo);
+    // Floor rather than hard-gate on cosThetaO > 0: a faceted mesh's per-vertex normals,
+    // linearly interpolated across each triangle, drift from the true (analytic) surface
+    // normal the most right at the view-grazing silhouette -- enough for an individual
+    // pixel's interpolated normal to dip *below* the geometric horizon (cosThetaO <= 0)
+    // even though the true curved surface there is still just barely visible. Branching
+    // on that sign flip (this shader's previous behavior) discarded the whole specular +
+    // IBL contribution for those pixels, speckling the silhouette with black dots that
+    // track the mesh's triangulation rather than the sphere's actual edge. Clamping
+    // keeps every term finite and continuous through that geometric noise instead
+    // -- for metals this also means the true grazing-incidence Fresnel brightening (F -> 1
+    // as cosThetaO -> 0) shows through as a bright rim rather than being thrown away.
+    float cosThetaO = max(dot(n, wo), MIN_COS_THETA_O);
 
     float alpha = max(uRoughness * uRoughness, MIN_ALPHA);
 
@@ -115,61 +127,59 @@ void main() {
     float y = 0.0;
     float z = 0.0;
 
-    if (cosThetaO > 0.0) {
-        int lightCount = min(uLightCount, MAX_LIGHTS);
-        for (int lightIndex = 0; lightIndex < lightCount; ++lightIndex) {
-            vec3 wi = uLightDirectionWorld[lightIndex];
-            float cosThetaI = dot(n, wi);
-            if (cosThetaI <= 0.0) continue;
+    int lightCount = min(uLightCount, MAX_LIGHTS);
+    for (int lightIndex = 0; lightIndex < lightCount; ++lightIndex) {
+        vec3 wi = uLightDirectionWorld[lightIndex];
+        float cosThetaI = dot(n, wi);
+        if (cosThetaI <= 0.0) continue;
 
-            vec3 wm = normalize(wi + wo);
-            float cosThetaM = clamp(dot(wm, n), -1.0, 1.0);
-            float cosThetaIH = clamp(dot(wi, wm), 0.0, 1.0);
+        vec3 wm = normalize(wi + wo);
+        float cosThetaM = clamp(dot(wm, n), -1.0, 1.0);
+        float cosThetaIH = clamp(dot(wi, wm), 0.0, 1.0);
 
-            float d = ggxD(cosThetaM, alpha);
-            float g = ggxG1(cosThetaI, alpha) * ggxG1(cosThetaO, alpha);
-            float schlick = pow(1.0 - cosThetaIH, 5.0);
+        float d = ggxD(cosThetaM, alpha);
+        float g = ggxG1(cosThetaI, alpha) * ggxG1(cosThetaO, alpha);
+        float schlick = pow(1.0 - cosThetaIH, 5.0);
 
-            for (int band = 0; band < BAND_COUNT; ++band) {
-                float baseColor = uBaseColor[band];
-                float f0 = mix(DIELECTRIC_F0, baseColor, uMetallic);
-                float fresnel = f0 + (1.0 - f0) * schlick;
+        for (int band = 0; band < BAND_COUNT; ++band) {
+            float baseColor = uBaseColor[band];
+            float f0 = mix(DIELECTRIC_F0, baseColor, uMetallic);
+            float fresnel = f0 + (1.0 - f0) * schlick;
 
-                float diffuse = (1.0 - fresnel) * (1.0 - uMetallic) * baseColor / PI;
-                float specular = fresnel * d * g / (4.0 * cosThetaI * cosThetaO);
+            float diffuse = (1.0 - fresnel) * (1.0 - uMetallic) * baseColor / PI;
+            float specular = fresnel * d * g / (4.0 * cosThetaI * cosThetaO);
 
-                float radiance = uIlluminant[lightIndex][band] * (diffuse + specular) * cosThetaI;
-                x += radiance * uXBar[band];
-                y += radiance * uYBar[band];
-                z += radiance * uZBar[band];
-            }
+            float radiance = uIlluminant[lightIndex][band] * (diffuse + specular) * cosThetaI;
+            x += radiance * uXBar[band];
+            y += radiance * uYBar[band];
+            z += radiance * uZBar[band];
         }
+    }
 
-        if (uHasEnvironment) {
-            vec3 r = reflect(-wo, n);
-            vec3 specCoeffs = textureLod(
-                uEnvironmentRadiance,
-                directionToEquirectangularUv(r),
-                uRoughness * uEnvironmentMaxLod
-            ).rgb;
-            vec3 diffCoeffs = texture(uEnvironmentIrradiance, directionToEquirectangularUv(n)).rgb;
-            float schlickEnv = pow(1.0 - cosThetaO, 5.0);
+    if (uHasEnvironment) {
+        vec3 r = reflect(-wo, n);
+        vec3 specCoeffs = textureLod(
+            uEnvironmentRadiance,
+            directionToEquirectangularUv(r),
+            uRoughness * uEnvironmentMaxLod
+        ).rgb;
+        vec3 diffCoeffs = texture(uEnvironmentIrradiance, directionToEquirectangularUv(n)).rgb;
+        float schlickEnv = pow(1.0 - cosThetaO, 5.0);
 
-            for (int band = 0; band < BAND_COUNT; ++band) {
-                float bandX = 2.0 * (float(band) + 0.5) / float(BAND_COUNT) - 1.0;
-                float baseColor = uBaseColor[band];
-                float f0 = mix(DIELECTRIC_F0, baseColor, uMetallic);
-                float fresnelEnv = f0 + (1.0 - f0) * schlickEnv;
+        for (int band = 0; band < BAND_COUNT; ++band) {
+            float bandX = 2.0 * (float(band) + 0.5) / float(BAND_COUNT) - 1.0;
+            float baseColor = uBaseColor[band];
+            float f0 = mix(DIELECTRIC_F0, baseColor, uMetallic);
+            float fresnelEnv = f0 + (1.0 - f0) * schlickEnv;
 
-                float specRadiance = sigmoidPolynomial(specCoeffs, bandX) * uEnvironmentIntensity * fresnelEnv;
-                float diffIrradiance = sigmoidPolynomial(diffCoeffs, bandX) * uEnvironmentIntensity;
-                float diffRadiance = diffIrradiance * (1.0 - fresnelEnv) * (1.0 - uMetallic) * baseColor / PI;
+            float specRadiance = sigmoidPolynomial(specCoeffs, bandX) * uEnvironmentIntensity * fresnelEnv;
+            float diffIrradiance = sigmoidPolynomial(diffCoeffs, bandX) * uEnvironmentIntensity;
+            float diffRadiance = diffIrradiance * (1.0 - fresnelEnv) * (1.0 - uMetallic) * baseColor / PI;
 
-                float radiance = specRadiance + diffRadiance;
-                x += radiance * uXBar[band];
-                y += radiance * uYBar[band];
-                z += radiance * uZBar[band];
-            }
+            float radiance = specRadiance + diffRadiance;
+            x += radiance * uXBar[band];
+            y += radiance * uYBar[band];
+            z += radiance * uZBar[band];
         }
     }
 

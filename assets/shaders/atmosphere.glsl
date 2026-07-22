@@ -53,11 +53,21 @@ uniform vec3 uCameraPositionWorld;
 // each layer already holds genuine per-band radiance, no sigmoid-coefficient decode needed.
 uniform sampler2DArray uSkyRadiance;
 
-// Mirrors Assets.EquirectangularMapping.DirectionToUv exactly -- the CPU-side bake and this
-// GPU-side sample must agree on which texel is which direction.
-vec2 directionToEquirectangularUv(vec3 d) {
+// Rendering.AtmosphereSkyTexture.DirectionToUv, ported: u is the standard atan2-based
+// longitude, matching Assets.EquirectangularMapping.DirectionToUv; v applies a
+// horizon-biased latitude warp instead of that helper's uniform one -- see
+// AtmosphereSkyTexture.DirectionToUv's doc comment for why (a uniform mapping at this
+// texture's 64-row resolution put only ~2.8 degrees between the two texels straddling the
+// horizon, where the baked radiance has a near-discontinuity -- GL_LINEAR then visibly
+// smeared that into an artificial band). The CPU-side bake (atmosphere_sky_radiance.comp.glsl,
+// its exact inverse) and this GPU-side sample must agree on which texel is which direction.
+vec2 directionToSkyUv(vec3 d) {
     float u = atan(d.x, -d.z) / (2.0 * 3.14159265358979323846) + 0.5;
-    float v = acos(clamp(d.y, -1.0, 1.0)) / 3.14159265358979323846;
+    float y = clamp(d.y, -1.0, 1.0);
+    float elevation = asin(y); // +pi/2 zenith, -pi/2 nadir, 0 at the horizon
+    float t = -elevation / (3.14159265358979323846 * 0.5); // -1 zenith .. 0 horizon .. +1 nadir
+    float a = sign(t) * sqrt(abs(t));
+    float v = 0.5 + 0.5 * a;
     return vec2(u, v);
 }
 
@@ -69,7 +79,7 @@ vec2 directionToEquirectangularUv(vec3 d) {
 // other radiance value here (not an arbitrary display-only brightness constant).
 void main() {
     vec3 direction = normalize(vWorldPos - uCameraPositionWorld);
-    vec2 uv = directionToEquirectangularUv(direction);
+    vec2 uv = directionToSkyUv(direction);
 
     bool onSunDisk = uLightCount > 0
         && dot(direction, normalize(uLightDirectionWorld[0])) > cos(SUN_ANGULAR_RADIUS_RAD);
