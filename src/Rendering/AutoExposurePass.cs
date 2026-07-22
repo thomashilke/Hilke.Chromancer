@@ -128,9 +128,6 @@ public sealed class AutoExposurePass : IRenderPass
         var smallestLevel = (int)Math.Floor(Math.Log2(Math.Max(largestDimension, 1)));
         var logAverageLuminance = _logLuminanceTexture.ReadRedTexel(smallestLevel);
         var measuredLuminance = Math.Exp(logAverageLuminance);
-        Console.WriteLine(
-            $"[DIAG2] logAvg={logAverageLuminance} measuredLuminance={measuredLuminance} exposure={_camera.Lens.Exposure}"
-        );
 
         var nextExposure = _autoExposure.NextExposure(
             _camera.Lens.Exposure,

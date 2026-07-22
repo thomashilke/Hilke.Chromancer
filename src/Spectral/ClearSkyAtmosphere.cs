@@ -80,10 +80,34 @@ public sealed class ClearSkyAtmosphere
         _transmittanceLut.Value.Sample(heightM, cosZenith);
 
     /// <summary>Ground-level direct solar spectral irradiance: the extraterrestrial solar
-    /// spectrum attenuated by <see cref="Transmittance"/> along the sun direction. Feeds
-    /// e.g. <c>Rendering.DirectionalLight.Illuminant</c>.</summary>
-    public SpectralDistribution DirectSunIrradiance(double heightM, double sunCosZenith) =>
-        SolarIrradiance(Range) * Transmittance(heightM, sunCosZenith);
+    /// spectrum attenuated by <see cref="Transmittance"/> along the sun direction, zeroed
+    /// out entirely once the sun sits below the observer's local horizon (occluded by the
+    /// earth itself). <see cref="Transmittance"/>/<see cref="TransmittanceLut"/> alone
+    /// can't express that: the LUT is built by clipping each grid cell's ray march at the
+    /// ground (see <see cref="TransmittanceLut.Build"/>), which for a downward-pointing
+    /// direction just means "a short, barely-attenuating atmosphere path to that nearby
+    /// ground point" -- physically correct for *that* straight-line optical depth, but not
+    /// the same thing as "the sun is blocked". <see cref="AtmosphereRayMarch.IntegrateScatteredLuminance"/>'s
+    /// sky-radiance ray march already guards this per-sample via its own <c>earthShadow</c>
+    /// ray-sphere test; this reproduces that exact test once, at the observer's own
+    /// position, since this method has no ray march to hang a per-sample guard off of.
+    /// Feeds e.g. <c>Rendering.DirectionalLight.Illuminant</c>.</summary>
+    public SpectralDistribution DirectSunIrradiance(double heightM, double sunCosZenith)
+    {
+        var origin = new Vec3d(0.0, 0.0, heightM + AtmosphereMedium.BottomRadiusM);
+        var sinSunZenith = Math.Sqrt(Math.Max(0.0, 1.0 - sunCosZenith * sunCosZenith));
+        var sunDir = new Vec3d(sinSunZenith, 0.0, sunCosZenith);
+
+        var tEarth = AtmosphereMedium.RaySphereIntersectNearest(
+            origin + origin.Normalized * AtmosphereMedium.PlanetRadiusOffsetM,
+            sunDir,
+            AtmosphereMedium.BottomRadiusM
+        );
+        if (tEarth >= 0.0)
+            return SpectralDistribution.Constant(Range, 0.0);
+
+        return SolarIrradiance(Range) * Transmittance(heightM, sunCosZenith);
+    }
 
     /// <summary>Sky radiance seen from <paramref name="heightM"/> along a ray whose angle to
     /// the local zenith has cosine <paramref name="viewCosZenith"/>, whose azimuth relative

@@ -13,7 +13,11 @@ namespace Hilke.Chromancer.Rendering;
 /// per-band chromatic dispersion, aperture light-gathering + natural vignetting applied to
 /// the linear radiometric sample (before tone mapping — see
 /// <see cref="ThinLensCamera.SensorExposureGain"/>/<see cref="ThinLensCamera.NaturalVignetting"/>),
-/// a pluggable tone-map operator, CIE XYZ→linear-sRGB, then the sRGB OETF. See
+/// photon shot noise (<see cref="ThinLensCamera.SensorNoiseAmount"/>, also pre-tonemap —
+/// see <see cref="SpectralResolve.ApplySensorNoise"/>), a pluggable tone-map operator, CIE
+/// XYZ→linear-sRGB, the sRGB OETF, and finally an ordered dither offset (<see
+/// cref="SpectralResolve.Dither"/>) that breaks up the banding a smooth tone-mapped
+/// gradient would otherwise show once quantized to the framebuffer's fixed bit depth. See
 /// <see cref="SpectralResolve"/>/<see cref="ThinLensCamera"/>/<see cref="ToneMapping"/> for
 /// the GL-free reference of the identical per-pixel math. Per the feature plan, this is the
 /// only pass that writes the default (window) framebuffer and the only place values become
@@ -42,6 +46,14 @@ public sealed class SpectralResolvePass : IRenderPass
     private readonly string _inputKey;
     private readonly Camera _camera;
     private readonly Viewport _viewport;
+
+    /// <summary>Elapsed render time in seconds, accumulated from <see
+    /// cref="RenderPassContext.DeltaTimeSeconds"/> across every <see cref="Execute"/> call
+    /// — fed to the shader as <c>uFrameSeed</c> so its per-pixel hash-based sensor-noise/
+    /// dither draws (see <see cref="SpectralResolve.ApplySensorNoise"/>/<see
+    /// cref="SpectralResolve.Dither"/> for the GL-free reference math) change every frame
+    /// instead of drawing the exact same "random" pattern forever.</summary>
+    private double _elapsedSeconds;
 
     public SpectralResolvePass(
         GL gl,
@@ -73,6 +85,7 @@ public sealed class SpectralResolvePass : IRenderPass
 
         var (magR, magG, magB) = _camera.Lens.ChannelMagnification();
         var aspect = _viewport.Height > 0 ? (float)_viewport.Width / _viewport.Height : 1f;
+        _elapsedSeconds += context.DeltaTimeSeconds;
 
         var program = _program.Value;
         program.Use();
@@ -86,6 +99,9 @@ public sealed class SpectralResolvePass : IRenderPass
         );
         program.SetUniform("uHalfFovYRadians", _camera.FieldOfViewYRadians * 0.5f);
         program.SetUniform("uAspect", aspect);
+        program.SetUniform("uSensorNoiseAmount", (float)_camera.Lens.SensorNoiseAmount);
+        program.SetUniform("uDitherAmount", (float)SpectralResolve.DefaultDitherAmount);
+        program.SetUniform("uFrameSeed", (float)_elapsedSeconds);
 
         _vao.Bind();
         _gl.DrawArrays(PrimitiveType.Triangles, 0, 3);

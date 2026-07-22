@@ -54,6 +54,18 @@ public readonly struct ThinLensCamera
     /// 1.0 = no added gain.</summary>
     public double SensorSensitivity { get; }
 
+    /// <summary>Photon shot-noise coefficient: real sensors report a discrete photon
+    /// count per photosite, and Poisson statistics make that count's standard deviation
+    /// grow with the square root of the signal itself — unlike e.g. dark-current/read
+    /// noise, which is signal-independent and deliberately NOT modeled here (kept a
+    /// single scalar, same minimalism as <see cref="SensorSensitivity"/> rather than a
+    /// full multi-term noise model). <see cref="SpectralResolve.ApplySensorNoise"/> is the
+    /// GL-free reference; <c>spectral_resolve.glsl</c> applies the identical formula per
+    /// dispersion tap so the red/green/blue channels each get an independent draw (visible
+    /// per-channel color grain, not just brightness grain). 0.0 (the default) is an ideal,
+    /// noiseless sensor.</summary>
+    public double SensorNoiseAmount { get; }
+
     /// <summary>Requested scene-referred exposure (e.g. the caller's metering result —
     /// manual or auto-exposure — before the sensor's own <see cref="SensorSensitivity"/>
     /// gain is folded in). Clamped into <c>[</c><see cref="MinExposure"/><c>,</c>
@@ -90,6 +102,7 @@ public readonly struct ThinLensCamera
         double designWavelengthNm = FraunhoferLines.DLineNm,
         double sensorHeightMm = 24.0,
         double sensorSensitivity = 1.0,
+        double sensorNoiseAmount = 0.0,
         double exposure = 1.0,
         double minExposure = 0.0,
         double maxExposure = double.PositiveInfinity,
@@ -113,6 +126,11 @@ public readonly struct ThinLensCamera
                 nameof(sensorSensitivity),
                 "sensorSensitivity must be positive."
             );
+        if (!(sensorNoiseAmount >= 0.0))
+            throw new ArgumentOutOfRangeException(
+                nameof(sensorNoiseAmount),
+                "sensorNoiseAmount must be >= 0."
+            );
         if (!(exposure >= 0.0))
             throw new ArgumentOutOfRangeException(nameof(exposure), "exposure must be >= 0.");
         if (!(minExposure >= 0.0))
@@ -129,6 +147,7 @@ public readonly struct ThinLensCamera
         DesignWavelengthNm = designWavelengthNm;
         SensorHeightMm = sensorHeightMm;
         SensorSensitivity = sensorSensitivity;
+        SensorNoiseAmount = sensorNoiseAmount;
         MinExposure = minExposure;
         MaxExposure = maxExposure;
         Exposure = Math.Clamp(exposure, minExposure, maxExposure);
@@ -249,6 +268,7 @@ public readonly struct ThinLensCamera
             DesignWavelengthNm,
             SensorHeightMm,
             SensorSensitivity,
+            SensorNoiseAmount,
             exposure,
             MinExposure,
             MaxExposure,

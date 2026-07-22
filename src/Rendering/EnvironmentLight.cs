@@ -70,6 +70,27 @@ public sealed class EnvironmentLight : IDisposable
         _current = textures;
     }
 
+    /// <summary>Swaps in freshly baked <paramref name="textures"/> -- e.g.
+    /// <see cref="AtmosphereSunController"/> rebaking the ambient IBL after the sun moves --
+    /// disposing the superseded pair. Procedural-bake-only: a file-backed light's textures
+    /// are owned by its <see cref="Handle{T}"/> and replaced automatically by hot reload
+    /// (see the file-based constructor's <c>Reloaded</c> subscription); calling this on one
+    /// of those would leave the handle pointing at a disposed texture.</summary>
+    public void ReplaceTextures(EnvironmentTextures textures)
+    {
+        ArgumentNullException.ThrowIfNull(textures);
+        if (_handle is not null)
+            throw new InvalidOperationException(
+                "ReplaceTextures is only valid on a procedural EnvironmentLight (the "
+                    + "pre-built-textures constructor) -- a file-backed light's textures are "
+                    + "owned by its Handle<EnvironmentTextures> and replaced by hot reload."
+            );
+
+        _current.Radiance.Dispose();
+        _current.Irradiance.Dispose();
+        _current = textures;
+    }
+
     public GLTexture RadianceTexture => _current.Radiance;
     public GLTexture IrradianceTexture => _current.Irradiance;
 

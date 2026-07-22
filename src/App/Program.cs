@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
 using Hilke.Chromancer.Assets;
@@ -20,6 +21,35 @@ public class Program
     private static AtmosphereGpuBaker? _atmosphereGpuBaker;
     private static EnvironmentLight? _environmentLight;
     private static AtmosphereSkyTexture? _atmosphereSkyTexture;
+    private static AtmosphereSunController? _sunController;
+    private static readonly HashSet<int> _keysDown = new();
+    private static double _sunAzimuthRadians;
+    private static double _sunElevationRadians;
+
+    // Arrow-key sun control: Left/Right sweep azimuth, Up/Down sweep elevation, held-key
+    // rates rather than per-press steps (see the Window.Update handler in OnLoad). Keyed by
+    // raw X11 keycode (the KeyDown/KeyUp event's int scancode argument), not Silk.NET's Key
+    // enum: XInput2InputContext.HandleKeyboardEvent does `(Key)devEvent->detail` -- a bare
+    // cast of the X11 hardware keycode, not a keysym-mapped value -- so e.g. the Down arrow
+    // (X11/evdev keycode 116) never actually equals Key.Down (a different, GLFW-derived
+    // numeric value); relying on the Key enum here would silently never fire. Fixing that
+    // mapping is a separate, pre-existing XInput2Input concern (would need an XKeycodeToKeysym
+    // P/Invoke plus a full keysym table) -- out of scope for sun control, which only needs
+    // these four keys. Values below are the standard X11 "evdev" XKB keycode set (X11
+    // keycode = Linux evdev keycode + 8), confirmed against this app's own event log.
+    private const int ArrowLeftKeycode = 113;
+    private const int ArrowRightKeycode = 114;
+    private const int ArrowUpKeycode = 111;
+    private const int ArrowDownKeycode = 116;
+
+    // Elevation is clamped shy of the exact poles -- not for numerical safety (the
+    // atmosphere ray march handles cosZenith = +-1 fine) but because ComputeViewParameters'
+    // azimuth becomes genuinely undefined there, so a held Up/Down at the pole would keep
+    // accumulating an azimuth the sky texture can no longer express.
+    private const double SunAzimuthRadiansPerSecond = Math.PI / 6.0; // 30 deg/s
+    private const double SunElevationRadiansPerSecond = Math.PI / 8.0; // 22.5 deg/s
+    private const double MinSunElevationRadians = -1.55; // ~-88.8 deg
+    private const double MaxSunElevationRadians = 1.55; // ~88.8 deg
 
     public static void Main(string[] args)
     {
@@ -89,6 +119,12 @@ public class Program
         // convention unrelated to actual scene lighting).
         const double observerHeightM = 2.0; // fixed human-scale altitude; a skybox, no parallax
         var sunDirectionWorld = Vector3.Normalize(new Vector3(0.4f, 0.6f, 1f));
+        // Elevation/azimuth mirror sunDirectionWorld exactly (AtmosphereSunController.
+        // DirectionFromElevationAzimuth is Vector3-Normalize(0.4,0.6,1)'s exact inverse), so
+        // the first frame is pixel-identical to before arrow-key control existed -- these two
+        // angles then become the live state the Window.Update handler below steers.
+        _sunElevationRadians = Math.Asin(Math.Clamp(sunDirectionWorld.Y, -1.0, 1.0));
+        _sunAzimuthRadians = Math.Atan2(sunDirectionWorld.X, sunDirectionWorld.Z);
         var atmosphere = new ClearSkyAtmosphere(range);
         // Reimplements ClearSkyAtmosphere's ray march as a GLSL compute shader -- see
         // AtmosphereGpuBaker's doc comment. Built once, shared by AtmosphereEnvironmentImage
@@ -116,6 +152,10 @@ public class Program
             fNumber: fNumber,
             dispersion: SellmeierGlass.NBk7,
             sensorSensitivity: 1.0,
+            // Subtle photon shot-noise "grain" so the sensor model isn't a perfect,
+            // physically-unrealistic light meter -- small enough not to swamp the scene at
+            // the exposure levels this demo runs at (see ThinLensCamera.SensorNoiseAmount).
+            sensorNoiseAmount: 0.03,
             exposure: exposure,
             // Generous bounds around the static calibration above (which now only serves
             // as AutoExposure's starting point, not the final word) -- wide enough to
@@ -145,10 +185,10 @@ public class Program
             proportionalGain: 0.6,
             integralGain: 0.1,
             derivativeGain: 0.0,
-            outputMin: -5.0,
-            outputMax: 5.0
+            outputMin: -0.5,
+            outputMax: 0.5
         );
-        var autoExposure = new AutoExposure(autoExposurePid, targetLuminance: 0.18);
+        var autoExposure = new AutoExposure(autoExposurePid, targetLuminance: 0.18 * 2);
 
         // The camera used to sit at a fixed distance under an arbitrary fixed 45° FOV
         // (pre camera-lens-FOV refactor); FieldOfViewYRadians is now derived from the lens
@@ -200,7 +240,7 @@ public class Program
                 new MetallicRoughnessMaterial.Parameters(
                     goldReflectance,
                     Metallic: 1.0,
-                    Roughness: 0.3
+                    Roughness: 0.1
                 )
             )
         );
@@ -218,10 +258,10 @@ public class Program
             exposure,
             lens.ToneMapper
         );
-        var atmosphereEnvironmentTextures = new EnvironmentMapAssetImporter(
-            gl,
-            range
-        ).BuildFromImage(atmosphereEnvironmentImage);
+        var environmentMapImporter = new EnvironmentMapAssetImporter(gl, range);
+        var atmosphereEnvironmentTextures = environmentMapImporter.BuildFromImage(
+            atmosphereEnvironmentImage
+        );
         // Empirically tuned (same spirit as the old studio_env.png's intensity: 6.0):
         // the baked LdrImage was already exposure/tonemap-normalized against the SAME
         // peak-direct-light reference as the rest of the scene, so its [0,1] pixels read
@@ -254,8 +294,32 @@ public class Program
         );
         skyEntity.Transform.Scale = new Vector3(40f);
         scene.Entities.Add(skyEntity);
-        scene.Lights.Add(
-            new DirectionalLight { DirectionWorld = sunDirectionWorld, Illuminant = sunIlluminant }
+        var sunLight = new DirectionalLight
+        {
+            DirectionWorld = sunDirectionWorld,
+            Illuminant = sunIlluminant,
+        };
+        scene.Lights.Add(sunLight);
+
+        // Ties the sky-dome texture, sunLight, and the ambient EnvironmentLight to one live
+        // sun direction -- see AtmosphereSunController's doc comment for the fast-path
+        // (sky/direct-light, every frame) vs. throttled (ambient IBL) cost split.
+        // initialSunDirectionWorld == sunDirectionWorld: every consumer above was already
+        // baked against it, so this doesn't redundantly rebake at startup.
+        _sunController = new AtmosphereSunController(
+            gl,
+            _atmosphereGpuBaker,
+            atmosphere,
+            _atmosphereSkyTexture,
+            _environmentLight,
+            environmentMapImporter,
+            sunLight,
+            range,
+            cmf,
+            exposure,
+            lens.ToneMapper,
+            observerHeightM,
+            sunDirectionWorld
         );
 
         var viewport = new Viewport(
@@ -268,10 +332,40 @@ public class Program
         _renderHost.Pipeline.AddPass(view);
         _input = new XInput2InputContext(_renderHost!.Window);
 
-        _renderHost.Window.Update += (double _) =>
+        _renderHost.Window.Update += (double deltaTimeSeconds) =>
         {
             _assets.ProcessPendingReloads();
             _input.PollEvents();
+
+            var azimuthDelta = 0.0;
+            if (_keysDown.Contains(ArrowLeftKeycode))
+                azimuthDelta -= SunAzimuthRadiansPerSecond * deltaTimeSeconds;
+            if (_keysDown.Contains(ArrowRightKeycode))
+                azimuthDelta += SunAzimuthRadiansPerSecond * deltaTimeSeconds;
+
+            var elevationDelta = 0.0;
+            if (_keysDown.Contains(ArrowUpKeycode))
+                elevationDelta += SunElevationRadiansPerSecond * deltaTimeSeconds;
+            if (_keysDown.Contains(ArrowDownKeycode))
+                elevationDelta -= SunElevationRadiansPerSecond * deltaTimeSeconds;
+
+            if (azimuthDelta != 0.0 || elevationDelta != 0.0)
+            {
+                _sunAzimuthRadians += azimuthDelta;
+                _sunElevationRadians = Math.Clamp(
+                    _sunElevationRadians + elevationDelta,
+                    MinSunElevationRadians,
+                    MaxSunElevationRadians
+                );
+                _sunController!.SetSunDirection(
+                    AtmosphereSunController.DirectionFromElevationAzimuth(
+                        _sunElevationRadians,
+                        _sunAzimuthRadians
+                    )
+                );
+            }
+
+            _sunController!.Update(deltaTimeSeconds);
         };
 
         foreach (var dev in _input.Mice)
@@ -286,6 +380,7 @@ public class Program
         foreach (var dev in _input.Keyboards)
         {
             dev.KeyDown += OnKeyDown;
+            dev.KeyUp += OnKeyUp;
             //Console.WriteLine(dev.Name);
         }
     }
@@ -315,8 +410,15 @@ public class Program
         //Console.WriteLine($"Mouse {mouse.Name} down at {mouse.Position.X}, {mouse.Position.Y}");
     }
 
-    private static void OnKeyDown(IKeyboard keyboard, Key key, int arg3)
+    private static void OnKeyDown(IKeyboard keyboard, Key key, int scancode)
     {
-        //Console.WriteLine($"Key down: {key}, {arg3}");
+        // See _keysDown's doc comment: keyed by raw X11 keycode (scancode), not the
+        // unreliable Key enum.
+        _keysDown.Add(scancode);
+    }
+
+    private static void OnKeyUp(IKeyboard keyboard, Key key, int scancode)
+    {
+        _keysDown.Remove(scancode);
     }
 }

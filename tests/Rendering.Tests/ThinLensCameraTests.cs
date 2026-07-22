@@ -348,4 +348,45 @@ public class ThinLensCameraTests
 
         Assert.Equal(ToneMapOperator.Aces, camera.ToneMapper);
     }
+
+    [Fact]
+    public void Constructor_DefaultSensorNoiseAmount_IsZero()
+    {
+        var camera = NBk7Camera();
+
+        Assert.Equal(0.0, camera.SensorNoiseAmount, 9);
+    }
+
+    [Fact]
+    public void Constructor_ExposesExplicitSensorNoiseAmount()
+    {
+        var camera = new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7, sensorNoiseAmount: 0.05);
+
+        Assert.Equal(0.05, camera.SensorNoiseAmount, 9);
+    }
+
+    [Fact]
+    public void Constructor_RejectsNegativeSensorNoiseAmount()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7, sensorNoiseAmount: -0.01)
+        );
+    }
+
+    [Fact]
+    public void WithExposure_PreservesSensorNoiseAmount()
+    {
+        var camera = new ThinLensCamera(
+            50.0,
+            2.8,
+            SellmeierGlass.NBk7,
+            sensorNoiseAmount: 0.1,
+            exposure: 1.0
+        );
+
+        var updated = camera.WithExposure(2.0);
+
+        Assert.Equal(0.1, updated.SensorNoiseAmount, 9);
+        Assert.Equal(2.0, updated.Exposure, 9);
+    }
 }

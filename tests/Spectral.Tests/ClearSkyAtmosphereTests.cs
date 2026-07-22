@@ -104,6 +104,54 @@ public class ClearSkyAtmosphereTests
     }
 
     [Fact]
+    public void DirectSunIrradiance_SunBelowLocalHorizon_IsExactlyZero()
+    {
+        // Regression: DirectSunIrradiance used to call Transmittance() directly, which is
+        // built by TransmittanceLut clipping its ray march at the ground -- for a
+        // downward-pointing sun direction that just means "a short, barely-attenuating
+        // path to that nearby ground point", not "the sun is blocked by the earth", so it
+        // returned near-full-strength irradiance even well below the horizon (e.g. a
+        // "midnight sun" bug: Rendering.DirectionalLight staying bright while
+        // AtmosphereSkyTexture's background correctly went black, since that ray march's
+        // own earthShadow term already guarded this case).
+        var range = SpectralRange.Default;
+        var atmosphere = new ClearSkyAtmosphere(range);
+
+        // -0.05 stays below the horizon even at the highest heightM here: the horizon
+        // itself dips below cosZenith=0 for an elevated observer (earth's curvature lets
+        // you see a sun that's geometrically slightly "below" your local zenith-relative
+        // plane) -- at 2000m that dip is only ~-0.025, so -0.05 is comfortably past it.
+        foreach (var heightM in new[] { 0.0, 2.0, 2000.0 })
+        foreach (var sunCosZenith in new[] { -0.05, -0.3, -0.9, -1.0 })
+        {
+            var irradiance = atmosphere.DirectSunIrradiance(heightM, sunCosZenith);
+            for (var band = 0; band < range.SampleCount; band++)
+            {
+                Assert.True(
+                    irradiance[band] == 0.0,
+                    $"h={heightM} sunCosZenith={sunCosZenith} band={band}: expected exactly "
+                        + $"zero (sun below horizon), got {irradiance[band]}"
+                );
+            }
+        }
+    }
+
+    [Fact]
+    public void DirectSunIrradiance_SunJustAboveLocalHorizon_IsStillPositive()
+    {
+        // Guards against an overcorrection: only the earth-occluded case should zero out,
+        // not the genuinely-visible near-horizon sun the pre-existing
+        // DecreasesTowardHorizon test above already exercises at cosZenith=0.05.
+        var range = SpectralRange.Default;
+        var atmosphere = new ClearSkyAtmosphere(range);
+
+        var irradiance = atmosphere.DirectSunIrradiance(heightM: 2.0, sunCosZenith: 0.02);
+
+        for (var band = 0; band < range.SampleCount; band++)
+            Assert.True(irradiance[band] > 0.0, $"band {band}: expected positive irradiance");
+    }
+
+    [Fact]
     public void SkyRadiance_LookingStraightUpWithHighSun_IsBluerThanRed()
     {
         var range = SpectralRange.Default;

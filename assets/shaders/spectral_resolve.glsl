@@ -20,6 +20,42 @@ uniform int uToneMapOperator; // matches Rendering.ToneMapOperator: 0 = Reinhard
 uniform vec3 uChannelMagnification; // ThinLensCamera.RadialMagnification at R/G/B wavelengths
 uniform float uHalfFovYRadians;
 uniform float uAspect;
+uniform float uSensorNoiseAmount; // ThinLensCamera.SensorNoiseAmount: photon shot-noise
+                                   // coefficient, sigma = amount * sqrt(signal); 0 = ideal
+                                   // noiseless sensor
+uniform float uDitherAmount; // SpectralResolve.DefaultDitherAmount: dither amplitude in
+                              // display-code units (1/255 for an 8-bit UNORM framebuffer)
+uniform float uFrameSeed; // accumulated elapsed seconds (SpectralResolvePass), so the
+                           // per-pixel hash-based noise/dither draws below change every
+                           // frame instead of a static pattern
+
+// Cheap 3D -> [0, 1) hash (Dave Hoskins' hash13) -- used only to derive independent-looking
+// pseudorandom uniforms per pixel/channel/frame for the sensor-noise and dither draws
+// below; no statistical rigor needed, just fast and visually decorrelated.
+float hash13(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+}
+
+// Box-Muller: turns two independent U(0,1) draws into one N(0,1) draw, feeding
+// Rendering.SpectralResolve.ApplySensorNoise's caller-supplied standard-normal parameter.
+float gaussianFromUniforms(vec2 u) {
+    float r = sqrt(-2.0 * log(max(u.x, 1e-6)));
+    return r * cos(6.283185307179586 * u.y);
+}
+
+// Rendering.SpectralResolve.ApplySensorNoise: photon shot noise, sigma = amount *
+// sqrt(signal), added to luminance and rescaled uniformly across XYZ (chromaticity of a
+// single sample stays fixed; the three dispersion taps in main() each pass their own
+// independent standardNormalSample, so the *combined* three-tap output still carries
+// per-channel color noise).
+vec3 applySensorNoise(vec3 xyz, float amount, float standardNormalSample) {
+    if (amount <= 0.0 || xyz.y <= 0.0) return xyz;
+    float sigma = amount * sqrt(xyz.y);
+    float noisyLuminance = max(xyz.y + sigma * standardNormalSample, 0.0);
+    return xyz * (noisyLuminance / xyz.y);
+}
 
 // Must mirror Rendering.SpectralResolve/ThinLensCamera/ToneMapping exactly (kept GL-free
 // there for unit testing without a graphics context) -- see those types for the physical
@@ -54,10 +90,12 @@ float applyToneMap(float luminance, int op) {
     return op == 1 ? toneMapAces(luminance) : toneMapReinhard(luminance);
 }
 
-// Rendering.SpectralResolve.ApplyExposureAndToneMap + LinearSrgbFromXyz + OetfSrgb, fused
-// for a single (already exposure/wavelength-scaled) XYZ sample: luminance-preserving tone
-// map, then XYZ -> linear sRGB -> OETF.
-vec3 resolveXyz(vec3 xyz, int op) {
+// Rendering.SpectralResolve.ApplyExposureAndToneMap (sensor noise + tone map) fused with
+// LinearSrgbFromXyz + OetfSrgb, for a single (already exposure/wavelength-scaled) XYZ
+// sample: photon shot noise, then luminance-preserving tone map, then XYZ -> linear sRGB
+// -> OETF.
+vec3 resolveXyz(vec3 xyz, int op, float noiseAmount, float standardNormalSample) {
+    xyz = applySensorNoise(xyz, noiseAmount, standardNormalSample);
     float luminance = xyz.y;
     if (luminance <= 0.0) return vec3(0.0);
 
@@ -115,11 +153,37 @@ void main() {
     vec3 xyzB = texture(uSpectralXyz, center + fromCenter * uChannelMagnification.b).rgb;
 
     // Exposure + vignetting (both radiometric, linear-light gain) fold into the sample
-    // before resolveXyz's tone-map -> sRGB -> OETF chain -- never after.
-    vec3 srgbR = resolveXyz(xyzR * gain, uToneMapOperator);
-    vec3 srgbG = resolveXyz(xyzG * gain, uToneMapOperator);
-    vec3 srgbB = resolveXyz(xyzB * gain, uToneMapOperator);
+    // before resolveXyz's sensor-noise -> tone-map -> sRGB -> OETF chain -- never after.
+    // Each tap gets its own independent standard-normal draw (Box-Muller over two
+    // hash13-derived uniforms, salted per channel and by uFrameSeed) so the combined
+    // red/green/blue output carries per-channel color noise, not just brightness noise.
+    float noiseR = gaussianFromUniforms(vec2(
+        hash13(vec3(gl_FragCoord.xy, uFrameSeed)),
+        hash13(vec3(gl_FragCoord.xy, uFrameSeed + 11.0))
+    ));
+    float noiseG = gaussianFromUniforms(vec2(
+        hash13(vec3(gl_FragCoord.xy, uFrameSeed + 22.0)),
+        hash13(vec3(gl_FragCoord.xy, uFrameSeed + 33.0))
+    ));
+    float noiseB = gaussianFromUniforms(vec2(
+        hash13(vec3(gl_FragCoord.xy, uFrameSeed + 44.0)),
+        hash13(vec3(gl_FragCoord.xy, uFrameSeed + 55.0))
+    ));
+    vec3 srgbR = resolveXyz(xyzR * gain, uToneMapOperator, uSensorNoiseAmount, noiseR);
+    vec3 srgbG = resolveXyz(xyzG * gain, uToneMapOperator, uSensorNoiseAmount, noiseG);
+    vec3 srgbB = resolveXyz(xyzB * gain, uToneMapOperator, uSensorNoiseAmount, noiseB);
     vec3 srgb = vec3(srgbR.r, srgbG.g, srgbB.b);
+
+    // Rendering.SpectralResolve.Dither: an ordered-dither offset applied last, right
+    // before the OETF-encoded color is quantized to the framebuffer -- breaks up the
+    // banding a smooth tone-mapped gradient would otherwise show once collapsed to a
+    // shallow fixed bit depth (see Dither's doc comment).
+    vec3 ditherUniform = vec3(
+        hash13(vec3(gl_FragCoord.xy, uFrameSeed + 66.0)),
+        hash13(vec3(gl_FragCoord.xy, uFrameSeed + 77.0)),
+        hash13(vec3(gl_FragCoord.xy, uFrameSeed + 88.0))
+    );
+    srgb = clamp(srgb + (ditherUniform - 0.5) * uDitherAmount, 0.0, 1.0);
 
     FragColor = vec4(srgb, 1.0);
 }

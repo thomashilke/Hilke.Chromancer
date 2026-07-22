@@ -1,3 +1,5 @@
+using System;
+using System.Numerics;
 using Hilke.Chromancer.Rendering;
 using Hilke.Chromancer.Spectral;
 using Xunit;
@@ -273,5 +275,179 @@ public class SpectralResolveTests
         );
 
         Assert.Equal(implicitDefault, explicitReinhard);
+    }
+
+    [Fact]
+    public void ApplySensorNoise_ZeroAmount_IsNoOp()
+    {
+        var exposed = new CieXyz(2.0, 3.0, 1.0);
+
+        var result = SpectralResolve.ApplySensorNoise(
+            exposed,
+            sensorNoiseAmount: 0.0,
+            standardNormalSample: 5.0
+        );
+
+        Assert.Equal(exposed, result);
+    }
+
+    [Fact]
+    public void ApplySensorNoise_ZeroLuminance_IsNoOp()
+    {
+        var result = SpectralResolve.ApplySensorNoise(
+            CieXyz.Zero,
+            sensorNoiseAmount: 0.5,
+            standardNormalSample: 3.0
+        );
+
+        Assert.Equal(CieXyz.Zero, result);
+    }
+
+    [Fact]
+    public void ApplySensorNoise_PositiveSample_IncreasesLuminanceBySigmaTimesSample()
+    {
+        // sigma = amount * sqrt(Y); with a +1 standard-normal draw the noisy luminance
+        // must land exactly one sigma above the noiseless value -- the defining property
+        // of the additive-Gaussian shot-noise model.
+        var exposed = new CieXyz(4.0, 4.0, 4.0);
+        const double amount = 0.1;
+        var sigma = amount * Math.Sqrt(exposed.Y);
+
+        var result = SpectralResolve.ApplySensorNoise(exposed, amount, standardNormalSample: 1.0);
+
+        Assert.Equal(exposed.Y + sigma, result.Y, 9);
+    }
+
+    [Fact]
+    public void ApplySensorNoise_LargeNegativeSample_ClampsLuminanceToZero()
+    {
+        // A real photon count can never go negative -- a large enough negative draw must
+        // clamp at zero rather than producing negative luminance.
+        var exposed = new CieXyz(1.0, 1.0, 1.0);
+
+        var result = SpectralResolve.ApplySensorNoise(
+            exposed,
+            sensorNoiseAmount: 0.5,
+            standardNormalSample: -100.0
+        );
+
+        Assert.Equal(0.0, result.Y, 9);
+        Assert.Equal(0.0, result.X, 9);
+        Assert.Equal(0.0, result.Z, 9);
+    }
+
+    [Fact]
+    public void ApplySensorNoise_PreservesChromaticityOfSingleSample()
+    {
+        // The noise ratio scales X/Y/Z uniformly (same trick ApplyExposureAndToneMap's own
+        // tone-map ratio uses), so a single noisy sample must keep the noiseless sample's
+        // chromaticity even though its luminance moved.
+        var exposed = new CieXyz(3.0, 2.0, 5.0);
+
+        var result = SpectralResolve.ApplySensorNoise(
+            exposed,
+            sensorNoiseAmount: 0.2,
+            standardNormalSample: 0.7
+        );
+
+        var (expectedX, expectedY) = exposed.Chromaticity;
+        var (actualX, actualY) = result.Chromaticity;
+        Assert.Equal(expectedX, actualX, 9);
+        Assert.Equal(expectedY, actualY, 9);
+        Assert.NotEqual(exposed.Y, result.Y);
+    }
+
+    [Fact]
+    public void ApplyExposureAndToneMap_ZeroSensorNoiseAmount_MatchesNoNoiseBehavior()
+    {
+        var xyz = new CieXyz(2.0, 2.0, 2.0);
+
+        var withoutNoiseArgs = SpectralResolve.ApplyExposureAndToneMap(xyz, exposure: 1.5);
+        var withZeroNoise = SpectralResolve.ApplyExposureAndToneMap(
+            xyz,
+            exposure: 1.5,
+            ToneMapOperator.Reinhard,
+            vignetting: 1.0,
+            sensorNoiseAmount: 0.0,
+            standardNormalSample: 42.0
+        );
+
+        Assert.Equal(withoutNoiseArgs, withZeroNoise);
+    }
+
+    [Fact]
+    public void ApplyExposureAndToneMap_PositiveSensorNoise_ChangesResultFromNoiselessBaseline()
+    {
+        var xyz = new CieXyz(2.0, 2.0, 2.0);
+
+        var noiseless = SpectralResolve.ApplyExposureAndToneMap(xyz, exposure: 1.0);
+        var noisy = SpectralResolve.ApplyExposureAndToneMap(
+            xyz,
+            exposure: 1.0,
+            ToneMapOperator.Reinhard,
+            vignetting: 1.0,
+            sensorNoiseAmount: 0.3,
+            standardNormalSample: 2.0
+        );
+
+        Assert.NotEqual(noiseless, noisy);
+    }
+
+    [Fact]
+    public void Dither_HalfSample_IsNoOp()
+    {
+        var color = new Vector3(0.5f, 0.3f, 0.7f);
+
+        var result = SpectralResolve.Dither(color, new Vector3(0.5f), ditherAmount: 1.0 / 255.0);
+
+        Assert.Equal(color, result);
+    }
+
+    [Fact]
+    public void Dither_ZeroDitherAmount_IsNoOp()
+    {
+        var color = new Vector3(0.5f, 0.3f, 0.7f);
+
+        var result = SpectralResolve.Dither(color, new Vector3(0.0f), ditherAmount: 0.0);
+
+        Assert.Equal(color, result);
+    }
+
+    [Fact]
+    public void Dither_ZeroSample_OffsetsDownByHalfDitherStep()
+    {
+        var color = new Vector3(0.5f, 0.5f, 0.5f);
+        const double ditherAmount = 1.0 / 255.0;
+
+        var result = SpectralResolve.Dither(color, Vector3.Zero, ditherAmount);
+
+        Assert.Equal(0.5f - 0.5f * (float)ditherAmount, result.X, 6);
+    }
+
+    [Fact]
+    public void Dither_OneSample_OffsetsUpByHalfDitherStep()
+    {
+        var color = new Vector3(0.5f, 0.5f, 0.5f);
+        const double ditherAmount = 1.0 / 255.0;
+
+        var result = SpectralResolve.Dither(color, Vector3.One, ditherAmount);
+
+        Assert.Equal(0.5f + 0.5f * (float)ditherAmount, result.X, 6);
+    }
+
+    [Fact]
+    public void Dither_ClampsResultToUnitRange()
+    {
+        var blackResult = SpectralResolve.Dither(Vector3.Zero, Vector3.Zero, ditherAmount: 1.0);
+        var whiteResult = SpectralResolve.Dither(Vector3.One, Vector3.One, ditherAmount: 1.0);
+
+        Assert.Equal(0f, blackResult.X, 6);
+        Assert.Equal(1f, whiteResult.X, 6);
+    }
+
+    [Fact]
+    public void Dither_DefaultDitherAmount_Is8BitCodeStep()
+    {
+        Assert.Equal(1.0 / 255.0, SpectralResolve.DefaultDitherAmount, 9);
     }
 }

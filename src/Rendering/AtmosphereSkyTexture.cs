@@ -45,7 +45,6 @@ public sealed class AtmosphereSkyTexture : IDisposable
         Texture = new GLTexture(gl, TextureTarget.Texture2DArray);
 
         var bandCount = atmosphere.Range.SampleCount;
-        var solar = ClearSkyAtmosphere.SolarIrradiance(atmosphere.Range);
 
         unsafe
         {
@@ -69,6 +68,28 @@ public sealed class AtmosphereSkyTexture : IDisposable
         Texture.SetParameter(TextureParameterName.TextureMinFilter, (int)GLEnum.Linear);
         Texture.SetParameter(TextureParameterName.TextureMagFilter, (int)GLEnum.Linear);
 
+        Rebake(baker, atmosphere, sunDirectionWorld, observerHeightM);
+    }
+
+    /// <summary>Re-runs the GPU compute dispatch against the same already-allocated
+    /// <see cref="Texture"/> for a new <paramref name="sunDirectionWorld"/> (and/or
+    /// <paramref name="observerHeightM"/>) -- e.g. <see cref="AtmosphereSunController"/>
+    /// calling this every time the sun moves. Cheap: a single compute dispatch against
+    /// <paramref name="baker"/>'s already-built lookup tables, no texture reallocation --
+    /// safe to call every frame, unlike the ambient IBL's CPU-side
+    /// <see cref="EnvironmentMapAssetImporter.BuildFromImage"/> rebuild
+    /// (see <see cref="AtmosphereSunController"/>'s doc comment for the cost split).</summary>
+    public void Rebake(
+        AtmosphereGpuBaker baker,
+        ClearSkyAtmosphere atmosphere,
+        Vector3 sunDirectionWorld,
+        double observerHeightM
+    )
+    {
+        ArgumentNullException.ThrowIfNull(baker);
+        ArgumentNullException.ThrowIfNull(atmosphere);
+
+        var solar = ClearSkyAtmosphere.SolarIrradiance(atmosphere.Range);
         baker.BakeSkyRadiance(Texture, Width, Height, sunDirectionWorld, observerHeightM, solar);
     }
 
