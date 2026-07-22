@@ -6,7 +6,8 @@ using Silk.NET.OpenGL;
 namespace Hilke.Chromancer.Rendering;
 
 /// <summary>Both GL textures an <see cref="EnvironmentLight"/> needs, produced by one
-/// <see cref="EnvironmentMapAssetImporter.Import"/> call from one on-disk file.</summary>
+/// <see cref="EnvironmentMapAssetImporter.Import"/>/<see cref="EnvironmentMapAssetImporter.BuildFromImage"/>
+/// call from one source image.</summary>
 public sealed class EnvironmentTextures
 {
     public GLTexture Radiance { get; }
@@ -57,9 +58,16 @@ public sealed class EnvironmentMapAssetImporter : IAssetImporter<EnvironmentText
         _irradianceHeight = irradianceHeight;
     }
 
-    public EnvironmentTextures Import(string absolutePath)
+    public EnvironmentTextures Import(string absolutePath) =>
+        BuildFromImage(LdrImage.Load(absolutePath));
+
+    /// <summary>Builds both IBL textures from an already-decoded <paramref name="image"/> --
+    /// the reusable half of <see cref="Import"/>, split out so a procedural source (e.g.
+    /// <see cref="AtmosphereEnvironmentImage"/>) can drive the exact same GGX-prefilter/
+    /// cosine-convolution pipeline without a file on disk.</summary>
+    public EnvironmentTextures BuildFromImage(LdrImage image)
     {
-        var image = LdrImage.Load(absolutePath);
+        ArgumentNullException.ThrowIfNull(image);
 
         var levels = new SpectralTextureData[SpecularLevelCount];
         levels[0] = SpectralImageSource.Upsample(image, _range);

@@ -7,13 +7,14 @@ namespace Hilke.Chromancer.Rendering;
 /// <summary>
 /// Renders one <see cref="Hilke.Chromancer.Rendering.Scene"/> through one <see cref="Hilke.Chromancer.Rendering.Camera"/> into
 /// one <see cref="Hilke.Chromancer.Rendering.Viewport"/>-sized sub-rectangle of the default framebuffer.
-/// Internally *is* the two-stage spectral pipeline (<see cref="SpectralShadingPass"/> then
-/// <see cref="SpectralResolvePass"/>) that used to be assembled by hand in
-/// <c>Program.OnLoad</c> — <see cref="Execute"/> just runs both stages in order against the
-/// same <see cref="RenderPassContext"/>, matching the "flat list, no scheduler" style
-/// <see cref="RenderPipeline"/> itself uses one level up (a nested <see cref="RenderPipeline"/>
-/// of exactly two fixed steps would be overengineering). Implements <see cref="IRenderPass"/>
-/// so it drops straight into <see cref="RenderPipeline.AddPass"/>.
+/// Internally *is* the spectral pipeline (<see cref="SpectralShadingPass"/>, optionally
+/// <see cref="AutoExposurePass"/>, then <see cref="SpectralResolvePass"/>) that used to be
+/// assembled by hand in <c>Program.OnLoad</c> — <see cref="Execute"/> just runs each stage
+/// in order against the same <see cref="RenderPassContext"/>, matching the "flat list, no
+/// scheduler" style <see cref="RenderPipeline"/> itself uses one level up (a nested
+/// <see cref="RenderPipeline"/> of two or three fixed steps would be overengineering).
+/// Implements <see cref="IRenderPass"/> so it drops straight into
+/// <see cref="RenderPipeline.AddPass"/>.
 ///
 /// Owns the off-screen <see cref="RenderTarget"/> sized to <see cref="Viewport"/> — via
 /// <see cref="SpectralShadingPass"/>, which owns and disposes the target it is constructed
@@ -23,6 +24,12 @@ namespace Hilke.Chromancer.Rendering;
 /// shaders through that same <see cref="IShaderService"/> (see <see cref="IMaterialFamily{TParameters}"/>),
 /// so this pass never resolves a shading shader path itself.
 ///
+/// <paramref name="autoExposure"/> is optional: supply one to have this <see cref="View"/>
+/// continuously meter its own rendered frame and drive <see cref="Camera"/>.Lens's exposure
+/// toward it every frame (see <see cref="AutoExposurePass"/>); omit it to keep whatever
+/// static <c>Camera.Lens.Exposure</c> the caller set once, unchanged (the pre-auto-exposure
+/// behavior — and what every existing test/call site that doesn't pass one still gets).
+///
 /// Fixed-size for now: <see cref="RenderTarget"/> has no <c>Resize</c> hook yet (see its own
 /// doc comment), so <see cref="Viewport"/> must not change after construction; wiring a
 /// <see cref="RenderHost"/> framebuffer-resize hook through here is real follow-up work, not
@@ -31,6 +38,7 @@ namespace Hilke.Chromancer.Rendering;
 public sealed class View : IRenderPass
 {
     private readonly SpectralShadingPass _shadingPass;
+    private readonly AutoExposurePass? _autoExposurePass;
     private readonly SpectralResolvePass _resolvePass;
 
     public Scene Scene { get; }
@@ -43,7 +51,8 @@ public sealed class View : IRenderPass
         Scene scene,
         Camera camera,
         Viewport viewport,
-        ColorMatchingFunctions cmf
+        ColorMatchingFunctions cmf,
+        AutoExposure? autoExposure = null
     )
     {
         ArgumentNullException.ThrowIfNull(gl);
@@ -54,6 +63,16 @@ public sealed class View : IRenderPass
 
         var target = new RenderTarget(gl, viewport.Width, viewport.Height);
         _shadingPass = new SpectralShadingPass(gl, target, scene, camera, cmf);
+        _autoExposurePass = autoExposure is null
+            ? null
+            : new AutoExposurePass(
+                gl,
+                shaders,
+                camera,
+                autoExposure,
+                viewport.Width,
+                viewport.Height
+            );
         _resolvePass = new SpectralResolvePass(gl, shaders, camera, viewport);
     }
 
@@ -62,17 +81,20 @@ public sealed class View : IRenderPass
     public void Execute(in RenderPassContext context)
     {
         _shadingPass.Execute(context);
+        _autoExposurePass?.Execute(context);
         _resolvePass.Execute(context);
     }
 
     /// <summary>Disposes the owned <see cref="SpectralShadingPass"/> (which in turn disposes
-    /// its <see cref="RenderTarget"/>) and <see cref="SpectralResolvePass"/>. The shading
-    /// shaders owned by <see cref="Scene"/>'s materials and the resolve shader owned by the
-    /// <see cref="IShaderService"/> passed to this <see cref="View"/> are not disposed here —
-    /// both are shared, longer-lived resources owned by whoever constructed them.</summary>
+    /// its <see cref="RenderTarget"/>), <see cref="AutoExposurePass"/> if present, and
+    /// <see cref="SpectralResolvePass"/>. The shading shaders owned by <see cref="Scene"/>'s
+    /// materials and the resolve shader owned by the <see cref="IShaderService"/> passed to
+    /// this <see cref="View"/> are not disposed here — both are shared, longer-lived
+    /// resources owned by whoever constructed them.</summary>
     public void Dispose()
     {
         _shadingPass.Dispose();
+        _autoExposurePass?.Dispose();
         _resolvePass.Dispose();
     }
 }

@@ -18,6 +18,7 @@ public class Program
     private static AssetManager? _assets;
     private static ShaderService? _shaderService;
     private static EnvironmentLight? _environmentLight;
+    private static AtmosphereSkyTexture? _atmosphereSkyTexture;
 
     public static void Main(string[] args)
     {
@@ -52,6 +53,7 @@ public class Program
     {
         _shaderService?.Dispose();
         _environmentLight?.Dispose();
+        _atmosphereSkyTexture?.Dispose();
     }
 
     private static void OnScroll(IMouse mouse, ScrollWheel scrollWheel)
@@ -76,6 +78,19 @@ public class Program
         var illuminant = StandardIlluminants.D65(range);
         var reflectance = SpectralDistribution.Constant(range, 0.6);
 
+        // Physically-based clear-sky model (S. Hillaire, EGSR 2020) driving both the
+        // background sky sphere and the sun's own spectral illuminant -- see
+        // Spectral.ClearSkyAtmosphere. Computed early (before the auto-exposure metering
+        // below) so exposure can be metered against the same absolute-radiometric
+        // illuminant that actually lights the scene, not the unrelated D65 reference
+        // (kept for goldReflectance's spectral-upsampling fit below, a colorimetric
+        // convention unrelated to actual scene lighting).
+        const double observerHeightM = 2.0; // fixed human-scale altitude; a skybox, no parallax
+        var sunDirectionWorld = Vector3.Normalize(new Vector3(0.4f, 0.6f, 1f));
+        var atmosphere = new ClearSkyAtmosphere(range);
+        var sunCosZenith = Vector3.Dot(sunDirectionWorld, Vector3.UnitY);
+        var sunIlluminant = atmosphere.DirectSunIrradiance(observerHeightM, sunCosZenith);
+
         // Auto-exposure: pick the exposure that maps the sphere's brightest possible point
         // (cosTheta = 1, facing the light head-on) to sensor irradiance/luminance 1 --
         // reuses the exact same per-band Lambertian formula the fragment shader evaluates
@@ -86,7 +101,7 @@ public class Program
         // aperture is set, not one that assumes radiance passes straight through unscaled.
         const double fNumber = 2.8;
         var apertureIrradianceFactor = ThinLensCamera.ApertureIrradianceFactorForFNumber(fNumber);
-        var maxRadianceXyz = SpectralLambertianShading.Shade(illuminant, reflectance, 1.0, cmf);
+        var maxRadianceXyz = SpectralLambertianShading.Shade(sunIlluminant, reflectance, 1.0, cmf);
         var exposure =
             maxRadianceXyz.Y > 0.0 ? 1.0 / (maxRadianceXyz.Y * apertureIrradianceFactor) : 1.0;
 
@@ -96,9 +111,38 @@ public class Program
             dispersion: SellmeierGlass.NBk7,
             sensorSensitivity: 1.0,
             exposure: exposure,
+            // Generous bounds around the static calibration above (which now only serves
+            // as AutoExposure's starting point, not the final word) -- wide enough to
+            // adapt to a genuinely different scene brightness, narrow enough that a
+            // metering glitch (e.g. an all-black first frame before the sky is visible)
+            // can't send exposure to zero or infinity.
+            minExposure: exposure * 0.01,
+            maxExposure: exposure * 100.0,
             toneMapper: ToneMapOperator.Aces
         );
         var sceneCamera = new Camera(lens);
+
+        // Auto-exposure: continuously meters the actually-rendered frame (see
+        // AutoExposurePass/AutoExposure) and steers Camera.Lens.Exposure so the frame's
+        // average luminance settles at 0.18 (18% middle gray, the standard photographic
+        // reflected-light-meter target) once exposed -- replacing the one-shot static
+        // `exposure` calculation above as the actual, continuously-adapting exposure the
+        // resolve pass uses; that calculation now only seeds the lens's starting value and
+        // the min/max bounds around it. PI, not PID: derivative gain is 0 -- the "error"
+        // fed to the controller is recomputed from the exposure the controller itself just
+        // set, so differentiating it measures the controller's own last correction, not an
+        // independent rate of change, and injects a destabilizing "derivative kick"
+        // (verified experimentally: a nonzero Kd here caused persistent oscillation instead
+        // of convergence). Output is clamped to +/-0.5 stops per frame so a several-stop
+        // startup gap corrects smoothly over many frames rather than snapping in one.
+        var autoExposurePid = new PidController(
+            proportionalGain: 0.6,
+            integralGain: 0.1,
+            derivativeGain: 0.0,
+            outputMin: -0.5,
+            outputMax: 0.5
+        );
+        var autoExposure = new AutoExposure(autoExposurePid, targetLuminance: 0.18);
 
         // The camera used to sit at a fixed distance under an arbitrary fixed 45° FOV
         // (pre camera-lens-FOV refactor); FieldOfViewYRadians is now derived from the lens
@@ -158,36 +202,51 @@ public class Program
         metallicEntity.Transform.Scale = new Vector3(0.4f);
         scene.Entities.Add(metallicEntity);
 
-        var environmentPath = Path.Combine(FindRepoRoot(), "assets", "textures", "studio_env.png");
-        _environmentLight = new EnvironmentLight(
-            gl,
-            _assets,
-            environmentPath,
-            range,
-            intensity: 6.0
+        var atmosphereEnvironmentImage = AtmosphereEnvironmentImage.Bake(
+            atmosphere,
+            sunDirectionWorld,
+            observerHeightM,
+            cmf,
+            exposure,
+            lens.ToneMapper
         );
+        var atmosphereEnvironmentTextures = new EnvironmentMapAssetImporter(
+            gl,
+            range
+        ).BuildFromImage(atmosphereEnvironmentImage);
+        // Empirically tuned (same spirit as the old studio_env.png's intensity: 6.0):
+        // the baked LdrImage was already exposure/tonemap-normalized against the SAME
+        // peak-direct-light reference as the rest of the scene, so its [0,1] pixels read
+        // "bright" -- unlike an arbitrary photograph, intensity: 1.0 here reliably blows
+        // every surface's ambient term out to solid white. 0.08 keeps the sun-shadowed
+        // side of a sphere (which receives ambient only) at a visible mid-tone instead of
+        // clipping to white.
+        _environmentLight = new EnvironmentLight(atmosphereEnvironmentTextures, intensity: 0.08);
         scene.Environment = _environmentLight;
 
         // A large sphere enclosing the whole scene (camera stays well inside it, radius
         // chosen with margin under Camera.FarPlane's default of 100 world units) that
-        // renders Scene.Environment directly as the visible background, reusing the same
-        // unit sphere mesh other entities use -- see SkyMaterial's doc comment.
-        var skyMaterialFamily = new SkyMaterial(_shaderService);
+        // renders the baked ClearSkyAtmosphere directly as the visible background, reusing
+        // the same unit sphere mesh other entities use -- see AtmosphereMaterial's doc
+        // comment.
+        _atmosphereSkyTexture = new AtmosphereSkyTexture(
+            gl,
+            atmosphere,
+            sunDirectionWorld,
+            observerHeightM
+        );
+        var atmosphereMaterialFamily = new AtmosphereMaterial(_shaderService);
         var skyEntity = new SceneEntity(
             sphereMesh,
-            new MaterialInstance<SkyMaterial.Parameters>(
-                skyMaterialFamily,
-                new SkyMaterial.Parameters()
+            new MaterialInstance<AtmosphereMaterial.Parameters>(
+                atmosphereMaterialFamily,
+                new AtmosphereMaterial.Parameters(_atmosphereSkyTexture.Texture)
             )
         );
         skyEntity.Transform.Scale = new Vector3(40f);
         scene.Entities.Add(skyEntity);
         scene.Lights.Add(
-            new DirectionalLight
-            {
-                DirectionWorld = new Vector3(0.4f, 0.6f, 1f),
-                Illuminant = illuminant,
-            }
+            new DirectionalLight { DirectionWorld = sunDirectionWorld, Illuminant = sunIlluminant }
         );
 
         var viewport = new Viewport(
@@ -196,7 +255,7 @@ public class Program
             _renderHost.Window.FramebufferSize.X,
             _renderHost.Window.FramebufferSize.Y
         );
-        var view = new View(gl, _shaderService, scene, sceneCamera, viewport, cmf);
+        var view = new View(gl, _shaderService, scene, sceneCamera, viewport, cmf, autoExposure);
         _renderHost.Pipeline.AddPass(view);
         _input = new XInput2InputContext(_renderHost!.Window);
 

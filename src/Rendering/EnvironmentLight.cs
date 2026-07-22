@@ -7,19 +7,22 @@ using Silk.NET.OpenGL;
 namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
-/// Scene-wide image-based ambient light: loads an equirectangular environment map from disk
-/// via <see cref="EnvironmentMapAssetImporter"/> and exposes the resulting
-/// <see cref="RadianceTexture"/> (specular, mip-chain) and <see cref="IrradianceTexture"/>
-/// (diffuse) for <see cref="SpectralShadingPass"/> to bind. Hot-reload wrapper mirroring
-/// <see cref="ShaderService"/>'s <c>Load</c>/<c>Dispose</c> pattern exactly: owns its own
-/// <see cref="DirectoryWatcher"/>, disposes the superseded <see cref="EnvironmentTextures"/>
-/// on <see cref="Handle{T}.Reloaded"/>, and disposes the current one on
-/// <see cref="Dispose"/>.
+/// Scene-wide image-based ambient light: exposes the <see cref="RadianceTexture"/>
+/// (specular, mip-chain) and <see cref="IrradianceTexture"/> (diffuse)
+/// <see cref="SpectralShadingPass"/> binds. Two sources: the file-based constructor loads an
+/// equirectangular environment map from disk via <see cref="EnvironmentMapAssetImporter"/>
+/// and hot-reload-tracks it (mirroring <see cref="ShaderService"/>'s <c>Load</c>/<c>Dispose</c>
+/// pattern exactly: owns its own <see cref="DirectoryWatcher"/>, disposes the superseded
+/// <see cref="EnvironmentTextures"/> on <see cref="Handle{T}.Reloaded"/>); the
+/// pre-built-textures constructor wraps an already-baked <see cref="EnvironmentTextures"/>
+/// (e.g. <see cref="AtmosphereEnvironmentImage"/>'s procedural sky) with no watcher, since a
+/// procedural bake has no on-disk file to watch. Both dispose the current
+/// <see cref="EnvironmentTextures"/> on <see cref="Dispose"/>.
 /// </summary>
 public sealed class EnvironmentLight : IDisposable
 {
-    private readonly DirectoryWatcher _watcher;
-    private readonly Handle<EnvironmentTextures> _handle;
+    private readonly DirectoryWatcher? _watcher;
+    private readonly Handle<EnvironmentTextures>? _handle;
     private EnvironmentTextures _current;
     private bool _disposed;
 
@@ -56,6 +59,17 @@ public sealed class EnvironmentLight : IDisposable
         };
     }
 
+    /// <summary>Wraps an already-baked <paramref name="textures"/> -- e.g.
+    /// <see cref="AtmosphereEnvironmentImage.Bake"/> fed through
+    /// <see cref="EnvironmentMapAssetImporter.BuildFromImage"/> -- with no hot-reload
+    /// watcher, since a procedural bake has no on-disk file to watch.</summary>
+    public EnvironmentLight(EnvironmentTextures textures, double intensity = 1.0)
+    {
+        ArgumentNullException.ThrowIfNull(textures);
+        Intensity = intensity;
+        _current = textures;
+    }
+
     public GLTexture RadianceTexture => _current.Radiance;
     public GLTexture IrradianceTexture => _current.Irradiance;
 
@@ -71,7 +85,7 @@ public sealed class EnvironmentLight : IDisposable
         if (_disposed)
             return;
 
-        _watcher.Dispose();
+        _watcher?.Dispose();
         _current.Radiance.Dispose();
         _current.Irradiance.Dispose();
         _disposed = true;

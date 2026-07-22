@@ -233,4 +233,25 @@ public readonly struct ThinLensCamera
     /// folded into <see cref="SensorSensitivity"/>'s calibration, same as a real sensor's
     /// photosite area affects its native ISO rating.</summary>
     public double SensorExposureGain() => ApertureIrradianceFactor * EffectiveExposure();
+
+    /// <summary>Returns a copy of this lens with only <see cref="Exposure"/> replaced
+    /// (still clamped to <see cref="MinExposure"/>/<see cref="MaxExposure"/>) — every other
+    /// optics/sensor property (focal length, f-number, dispersion, sensitivity, tone
+    /// mapper, ...) carries over unchanged. <see cref="ThinLensCamera"/> has no settable
+    /// properties (it's an immutable value type, matching a physical lens's fixed specs),
+    /// so <see cref="AutoExposurePass"/> uses this instead of a <c>with</c> expression to
+    /// produce each frame's updated lens.</summary>
+    public ThinLensCamera WithExposure(double exposure) =>
+        new(
+            FocalLengthMm,
+            FNumber,
+            Dispersion,
+            DesignWavelengthNm,
+            SensorHeightMm,
+            SensorSensitivity,
+            exposure,
+            MinExposure,
+            MaxExposure,
+            ToneMapper
+        );
 }
