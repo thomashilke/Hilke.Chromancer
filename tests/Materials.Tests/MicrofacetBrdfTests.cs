@@ -106,4 +106,113 @@ public class MicrofacetBrdfTests
             new MicrofacetBrdf(MicrofacetDistributionType.Ggx, 1.1, ior)
         );
     }
+
+    [Fact]
+    public void MultiScatterCompensation_DefaultsToFalse()
+    {
+        var brdf = new MicrofacetBrdf(
+            MicrofacetDistributionType.Ggx,
+            0.3,
+            ComplexIor.Dielectric(Range, 1.5)
+        );
+
+        Assert.False(brdf.MultiScatterCompensation);
+    }
+
+    [Fact]
+    public void MultiScatterCompensation_WhenEnabled_StrictlyIncreasesReflectance_ForGgx()
+    {
+        // The Kulla & Conty compensation lobe is strictly additive (it recovers energy the
+        // single-scatter term loses, never removes any) -- enabling it must never make
+        // Evaluate return less than the disabled (default) result, and at a roughness
+        // where the single-scatter model measurably loses energy it must return more.
+        const double roughness = 0.6;
+        var ior = MeasuredIorPresets.Gold(Range);
+        var withoutCompensation = new MicrofacetBrdf(
+            MicrofacetDistributionType.Ggx,
+            roughness,
+            ior
+        );
+        var withCompensation = new MicrofacetBrdf(
+            MicrofacetDistributionType.Ggx,
+            roughness,
+            ior,
+            multiScatterCompensation: true
+        );
+        var n = Vector3.UnitY;
+
+        var without = withoutCompensation.Evaluate(n, n, n);
+        var with = withCompensation.Evaluate(n, n, n);
+
+        for (var i = 0; i < Range.SampleCount; i++)
+            Assert.True(
+                with[i] > without[i],
+                $"band {i}: compensated reflectance {with[i]} should exceed uncompensated {without[i]}."
+            );
+    }
+
+    [Fact]
+    public void MultiScatterCompensation_ExactlyMatchesKullaContyFormula_ForGgx()
+    {
+        // wi = wo = n puts the half-vector exactly on the macro normal (cosThetaM = 1) and
+        // both cosThetaI/cosThetaO at 1 -- independently recompute the compensation term
+        // (Ess/Eavg via the public accessors, Favg via the same hemispherical quadrature
+        // BuildHemisphericalAverageFresnel's doc comment documents) and confirm Evaluate's
+        // enabled result equals the disabled result plus exactly that term.
+        const double roughness = 0.6;
+        var ior = MeasuredIorPresets.Gold(Range);
+        var alpha = roughness * roughness;
+        var withoutCompensation = new MicrofacetBrdf(
+            MicrofacetDistributionType.Ggx,
+            roughness,
+            ior
+        );
+        var withCompensation = new MicrofacetBrdf(
+            MicrofacetDistributionType.Ggx,
+            roughness,
+            ior,
+            multiScatterCompensation: true
+        );
+        var n = Vector3.UnitY;
+
+        var without = withoutCompensation.Evaluate(n, n, n);
+        var with = withCompensation.Evaluate(n, n, n);
+
+        var ess = MicrofacetDistribution.Ess(1.0, alpha);
+        var eavg = MicrofacetDistribution.Eavg(alpha);
+        var multiScatterShape = (1.0 - ess) * (1.0 - ess) / (System.Math.PI * (1.0 - eavg));
+
+        const int quadratureSamples = 33;
+        for (var band = 0; band < Range.SampleCount; band++)
+        {
+            var sum = 0.0;
+            for (var i = 0; i < quadratureSamples; i++)
+            {
+                var mu = (double)i / (quadratureSamples - 1);
+                var weight = i == 0 || i == quadratureSamples - 1 ? 0.5 : 1.0;
+                sum += Fresnel.Reflectance(1.0, ior[band], mu) * mu * weight;
+            }
+            var favg = 2.0 * sum / (quadratureSamples - 1);
+            var fms = favg * favg * eavg / (1.0 - (favg * (1.0 - eavg)));
+            var expected = without[band] + (fms * multiScatterShape);
+
+            Assert.Equal(expected, with[band], 9);
+        }
+    }
+
+    [Fact]
+    public void MultiScatterCompensation_IsForcedFalse_ForBeckmann_RegardlessOfConstructorArgument()
+    {
+        // No Beckmann compensation table exists (see MicrofacetDistribution.Ess's remarks)
+        // -- the constructor argument is silently ignored for Beckmann rather than
+        // producing an inconsistent "enabled but does nothing" state.
+        var brdf = new MicrofacetBrdf(
+            MicrofacetDistributionType.Beckmann,
+            0.6,
+            MeasuredIorPresets.Gold(Range),
+            multiScatterCompensation: true
+        );
+
+        Assert.False(brdf.MultiScatterCompensation);
+    }
 }

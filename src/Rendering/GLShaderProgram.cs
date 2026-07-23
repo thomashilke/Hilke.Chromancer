@@ -153,6 +153,10 @@ public sealed class GLShaderProgram : IDisposable
         _gl.Uniform1(GetUniformLocation(name), value);
     }
 
+    /// <summary>Uploads a GLSL <c>bool</c> uniform — GL has no native bool uniform type,
+    /// so this is encoded as the conventional 0/1 <c>int</c>.</summary>
+    public void SetUniform(string name, bool value) => SetUniform(name, value ? 1 : 0);
+
     public void SetUniform(string name, float value)
     {
         ThrowIfDisposed();

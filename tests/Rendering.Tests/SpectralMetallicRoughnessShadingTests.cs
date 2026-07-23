@@ -137,4 +137,124 @@ public class SpectralMetallicRoughnessShadingTests
 
         Assert.True(smooth.Luminance > rough.Luminance);
     }
+
+    [Fact]
+    public void Shade_MultiScatterCompensationOmitted_DefaultsToDisabled()
+    {
+        var cmf = CieObserver.Resample(Range);
+        var illuminant = StandardIlluminants.D65(Range);
+        var baseColor = SpectralDistribution.Constant(Range, 0.8);
+        var n = Vector3.UnitY;
+
+        var omitted = SpectralMetallicRoughnessShading.Shade(
+            illuminant,
+            baseColor,
+            metallic: 1.0,
+            roughness: 0.6,
+            n,
+            n,
+            n,
+            cmf
+        );
+        var explicitlyDisabled = SpectralMetallicRoughnessShading.Shade(
+            illuminant,
+            baseColor,
+            metallic: 1.0,
+            roughness: 0.6,
+            n,
+            n,
+            n,
+            cmf,
+            multiScatterCompensation: false
+        );
+
+        Assert.Equal(explicitlyDisabled, omitted);
+    }
+
+    [Fact]
+    public void Shade_WhenCompensationEnabled_ProducesHigherLuminance_ThanDisabled()
+    {
+        // Same additive-only reasoning as Materials.Tests.MicrofacetBrdfTests's matching
+        // test: the compensation lobe only ever recovers energy, never removes any.
+        var cmf = CieObserver.Resample(Range);
+        var illuminant = StandardIlluminants.D65(Range);
+        var baseColor = SpectralDistribution.Constant(Range, 0.8);
+        var n = Vector3.UnitY;
+
+        var disabled = SpectralMetallicRoughnessShading.Shade(
+            illuminant,
+            baseColor,
+            metallic: 1.0,
+            roughness: 0.6,
+            n,
+            n,
+            n,
+            cmf,
+            multiScatterCompensation: false
+        );
+        var enabled = SpectralMetallicRoughnessShading.Shade(
+            illuminant,
+            baseColor,
+            metallic: 1.0,
+            roughness: 0.6,
+            n,
+            n,
+            n,
+            cmf,
+            multiScatterCompensation: true
+        );
+
+        Assert.True(
+            enabled.Y > disabled.Y,
+            $"compensated luminance {enabled.Y} should exceed uncompensated {disabled.Y}."
+        );
+    }
+
+    [Fact]
+    public void Shade_WhenCompensationEnabled_MatchesManualKullaContyComposition()
+    {
+        // Same setup/rationale as Shade_AtNormalIncidenceRetroreflection_MatchesManualDGFComposition,
+        // extended with the Kulla & Conty term using Schlick's closed-form Favg = F0 + (1 - F0) / 21.
+        const double roughness = 0.6;
+        const double metallic = 1.0;
+        var cmf = CieObserver.Resample(Range);
+        var illuminant = StandardIlluminants.D65(Range);
+        var baseColor = SpectralDistribution.Constant(Range, 0.8);
+        var n = Vector3.UnitY;
+
+        var xyz = SpectralMetallicRoughnessShading.Shade(
+            illuminant,
+            baseColor,
+            metallic,
+            roughness,
+            n,
+            n,
+            n,
+            cmf,
+            multiScatterCompensation: true
+        );
+
+        var alpha = roughness * roughness;
+        var d = MicrofacetDistribution.D(MicrofacetDistributionType.Ggx, 1.0, alpha);
+        var g = MicrofacetDistribution.G(MicrofacetDistributionType.Ggx, 1.0, 1.0, alpha);
+        var ess = MicrofacetDistribution.Ess(1.0, alpha);
+        var eavg = MicrofacetDistribution.Eavg(alpha);
+        var multiScatterShape = (1.0 - ess) * (1.0 - ess) / (System.Math.PI * (1.0 - eavg));
+
+        var samples = new double[Range.SampleCount];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var bandF0 = 0.04 + (baseColor[i] - 0.04) * metallic;
+            var favg = bandF0 + (1.0 - bandF0) / 21.0;
+            var fms = favg * favg * eavg / (1.0 - (favg * (1.0 - eavg)));
+            var diffuse = (1.0 - bandF0) * (1.0 - metallic) * baseColor[i] / System.Math.PI;
+            var specular = (bandF0 * d * g / 4.0) + (fms * multiScatterShape);
+            samples[i] = illuminant[i] * (diffuse + specular);
+        }
+        var expected = cmf.Integrate(new SpectralDistribution(Range, samples));
+
+        Assert.Equal(expected.X, xyz.X, 9);
+        Assert.Equal(expected.Y, xyz.Y, 9);
+        Assert.Equal(expected.Z, xyz.Z, 9);
+    }
 }

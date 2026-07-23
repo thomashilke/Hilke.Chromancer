@@ -51,6 +51,16 @@ uniform vec3 uCameraPositionWorld;
 uniform float uBaseColor[BAND_COUNT]; // per-band diffuse albedo (dielectric) / specular F0 (metal), [0, 1]
 uniform float uMetallic; // 0 = dielectric, 1 = metal
 uniform float uRoughness; // perceptual roughness, [0, 1]; alpha = roughness^2
+uniform bool uMultiScatterCompensation; // Kulla & Conty 2017 energy-compensation toggle, off by default
+
+// Must match Materials.MicrofacetDistribution.GgxEssTableSamples -- the GGX multi-scatter
+// energy-compensation table (see ggxEss/ggxEavg below), uploaded once per draw call by
+// BindParameters alongside uBaseColor even though (unlike uBaseColor) it never varies
+// across entities -- it depends only on the universal GGX model, not this instance's
+// parameters. Uploaded (and cheap) even when uMultiScatterCompensation is false.
+#define GGX_ESS_TABLE_SAMPLES 17
+uniform float uGgxEssTable[GGX_ESS_TABLE_SAMPLES * GGX_ESS_TABLE_SAMPLES];
+uniform float uGgxEavgTable[GGX_ESS_TABLE_SAMPLES];
 
 // Image-based ambient lighting -- see lambertian.glsl's matching block for the shared
 // sigmoidPolynomial/directionToEquirectangularUv helpers (duplicated per-shader, same as
@@ -68,6 +78,7 @@ const float PI = 3.14159265358979323846;
 const float DIELECTRIC_F0 = 0.04;
 const float MIN_ALPHA = 1e-4;
 const float MIN_COS_THETA_O = 1e-2;
+const float MIN_ONE_MINUS_EAVG = 1e-4;
 
 // GGX (Trowbridge-Reitz) normal distribution function -- mirrors
 // Materials.MicrofacetDistribution.D's MicrofacetDistributionType.Ggx branch.
@@ -86,6 +97,37 @@ float ggxG1(float cosThetaV, float alpha) {
     float tan2ThetaV = (1.0 - cosThetaV * cosThetaV) / (cosThetaV * cosThetaV);
     if (tan2ThetaV <= 0.0) return 1.0;
     return 2.0 / (1.0 + sqrt(1.0 + alpha * alpha * tan2ThetaV));
+}
+
+// Bilinear lookup into uGgxEssTable -- mirrors Materials.MicrofacetDistribution.Ess (same
+// table, uploaded once by Rendering.MetallicRoughnessMaterial.BindParameters).
+float ggxEss(float cosThetaV, float alpha) {
+    float roughness = clamp(sqrt(alpha), 0.0, 1.0);
+    float mu = clamp(cosThetaV, 0.0, 1.0);
+    float r = roughness * float(GGX_ESS_TABLE_SAMPLES - 1);
+    float m = mu * float(GGX_ESS_TABLE_SAMPLES - 1);
+    int r0 = clamp(int(floor(r)), 0, GGX_ESS_TABLE_SAMPLES - 2);
+    int m0 = clamp(int(floor(m)), 0, GGX_ESS_TABLE_SAMPLES - 2);
+    float tr = clamp(r - float(r0), 0.0, 1.0);
+    float tm = clamp(m - float(m0), 0.0, 1.0);
+
+    float v00 = uGgxEssTable[r0 * GGX_ESS_TABLE_SAMPLES + m0];
+    float v01 = uGgxEssTable[r0 * GGX_ESS_TABLE_SAMPLES + m0 + 1];
+    float v10 = uGgxEssTable[(r0 + 1) * GGX_ESS_TABLE_SAMPLES + m0];
+    float v11 = uGgxEssTable[(r0 + 1) * GGX_ESS_TABLE_SAMPLES + m0 + 1];
+
+    float v0 = mix(v00, v01, tm);
+    float v1 = mix(v10, v11, tm);
+    return mix(v0, v1, tr);
+}
+
+// Linear lookup into uGgxEavgTable -- mirrors Materials.MicrofacetDistribution.Eavg.
+float ggxEavg(float alpha) {
+    float roughness = clamp(sqrt(alpha), 0.0, 1.0);
+    float r = roughness * float(GGX_ESS_TABLE_SAMPLES - 1);
+    int r0 = clamp(int(floor(r)), 0, GGX_ESS_TABLE_SAMPLES - 2);
+    float t = clamp(r - float(r0), 0.0, 1.0);
+    return mix(uGgxEavgTable[r0], uGgxEavgTable[r0 + 1], t);
 }
 
 float sigmoidPolynomial(vec3 c, float x) {
@@ -141,13 +183,37 @@ void main() {
         float g = ggxG1(cosThetaI, alpha) * ggxG1(cosThetaO, alpha);
         float schlick = pow(1.0 - cosThetaIH, 5.0);
 
+        // Kulla & Conty 2017 multi-scatter energy compensation, off by default (see
+        // Rendering.MetallicRoughnessMaterial.Parameters.MultiScatterCompensation's doc
+        // comment for when it is and is not a good fit): how much energy the
+        // single-scatter specular term below loses to unmodeled inter-reflection between
+        // microfacets, recovered as an extra uniformly-distributed lobe when enabled --
+        // mirrors Rendering.SpectralMetallicRoughnessShading.Shade's matching term exactly
+        // (not applied to the image-based-lighting branch below, which uses a different
+        // prefiltered-environment approximation this compensation wasn't derived for).
+        float multiScatterShape = 0.0;
+        float eavg = 0.0;
+        if (uMultiScatterCompensation) {
+            float essI = ggxEss(cosThetaI, alpha);
+            float essO = ggxEss(cosThetaO, alpha);
+            eavg = ggxEavg(alpha);
+            multiScatterShape = (1.0 - essI) * (1.0 - essO)
+                / (PI * max(MIN_ONE_MINUS_EAVG, 1.0 - eavg));
+        }
+
         for (int band = 0; band < BAND_COUNT; ++band) {
             float baseColor = uBaseColor[band];
             float f0 = mix(DIELECTRIC_F0, baseColor, uMetallic);
             float fresnel = f0 + (1.0 - f0) * schlick;
+            float fms = 0.0;
+            if (uMultiScatterCompensation) {
+                float favg = f0 + (1.0 - f0) / 21.0; // hemispherical average of Schlick Fresnel
+                fms = favg * favg * eavg / max(MIN_ONE_MINUS_EAVG, 1.0 - favg * (1.0 - eavg));
+            }
 
             float diffuse = (1.0 - fresnel) * (1.0 - uMetallic) * baseColor / PI;
-            float specular = fresnel * d * g / (4.0 * cosThetaI * cosThetaO);
+            float specular = fresnel * d * g / (4.0 * cosThetaI * cosThetaO)
+                + fms * multiScatterShape;
 
             float radiance = uIlluminant[lightIndex][band] * (diffuse + specular) * cosThetaI;
             x += radiance * uXBar[band];

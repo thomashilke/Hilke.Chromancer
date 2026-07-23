@@ -10,7 +10,7 @@ namespace Hilke.Chromancer.Assets;
 /// prefilter (Karis, "Real Shading in Unreal Engine 4", SIGGRAPH 2013), isotropic
 /// view=normal=reflection approximation. Reuses the same GGX NDF shape
 /// <c>assets/shaders/metallic_roughness.glsl</c>'s <c>ggxD</c> evaluates
-/// (<c>alpha = max(roughness^2, 1e-4)</c>, mirroring <see cref="MetallicRoughnessMaterial"/>'s
+/// (<c>alpha = max(roughness^2, 1e-4)</c>, mirroring <see cref="Hilke.Chromancer.Rendering.MetallicRoughnessMaterial"/>'s
 /// remap) so the blur this produces matches what direct-light specular in that shader looks
 /// like. Uses a deterministic Hammersley low-discrepancy sequence (no RNG state, exactly
 /// reproducible) and Duff et al.'s branchless orthonormal-basis construction ("Building an

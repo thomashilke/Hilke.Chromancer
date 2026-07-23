@@ -15,9 +15,15 @@ namespace Hilke.Chromancer.Rendering;
 /// Fresnel approximation — <c>F0 = mix(0.04, baseColor, metallic)</c>, <c>F = F0 + (1 -
 /// F0) * (1 - cosThetaIH)^5</c> — per the glTF 2.0 "Metal/Roughness Material" spec, rather
 /// than <see cref="MicrofacetBrdf"/>'s exact <see cref="Fresnel.Spectral"/> (which needs a
-/// full complex IOR most artist-authored base colors don't have). Kept independent of any
-/// GL type so the physics is unit-testable without a graphics context, same rationale as
-/// <see cref="SpectralLambertianShading"/>.
+/// full complex IOR most artist-authored base colors don't have). Optionally (see
+/// <paramref name="multiScatterCompensation"/> on <see cref="Shade"/>) adds the same
+/// Ggx-only multi-scatter energy-compensation lobe <see cref="MicrofacetBrdf"/> can (Kulla
+/// &amp; Conty 2017 — see <see cref="MicrofacetDistribution.Ess"/>'s remarks, including
+/// when that compensation is and is not appropriate), using Schlick's closed-form
+/// hemispherical average $F_{avg} = F_0 + (1-F_0)/21$ in place of <see
+/// cref="MicrofacetBrdf"/>'s numeric quadrature over the real Fresnel curve. Kept
+/// independent of any GL type so the physics is unit-testable without a graphics context,
+/// same rationale as <see cref="SpectralLambertianShading"/>.
 /// </summary>
 public static class SpectralMetallicRoughnessShading
 {
@@ -31,7 +37,8 @@ public static class SpectralMetallicRoughnessShading
         Vector3 lightDirection,
         Vector3 viewDirection,
         Vector3 normal,
-        ColorMatchingFunctions cmf
+        ColorMatchingFunctions cmf,
+        bool multiScatterCompensation = false
     )
     {
         if (illuminant.Range != baseColor.Range || illuminant.Range != cmf.Range)
@@ -70,14 +77,38 @@ public static class SpectralMetallicRoughnessShading
         );
         var schlick = Math.Pow(1.0 - cosThetaIH, 5.0);
 
+        // Kulla & Conty 2017 multi-scatter energy compensation (see this type's remarks):
+        // how much energy the single-scatter specular term below loses to unmodeled
+        // inter-reflection between microfacets, recovered as an extra
+        // uniformly-distributed lobe -- mirrors MicrofacetBrdf.Evaluate's matching term.
+        // multiScatterShape stays 0 when disabled so the per-band loop below needs no
+        // separate branch.
+        double multiScatterShape = 0.0;
+        var eavg = 0.0;
+        if (multiScatterCompensation)
+        {
+            var essI = MicrofacetDistribution.Ess((double)cosThetaI, alpha);
+            var essO = MicrofacetDistribution.Ess((double)cosThetaO, alpha);
+            eavg = MicrofacetDistribution.Eavg(alpha);
+            var oneMinusEavg = Math.Max(1e-4, 1.0 - eavg);
+            multiScatterShape = (1.0 - essI) * (1.0 - essO) / (Math.PI * oneMinusEavg);
+        }
+
         var samples = new double[range.SampleCount];
         for (var i = 0; i < samples.Length; i++)
         {
             var f0 = DielectricF0 + (baseColor[i] - DielectricF0) * metallic; // mix(0.04, baseColor, metallic)
             var fresnel = f0 + (1.0 - f0) * schlick;
+            var fms = 0.0;
+            if (multiScatterCompensation)
+            {
+                var favg = f0 + (1.0 - f0) / 21.0; // hemispherical average of Schlick Fresnel
+                fms = favg * favg * eavg / Math.Max(1e-4, 1.0 - (favg * (1.0 - eavg)));
+            }
 
             var diffuse = (1.0 - fresnel) * (1.0 - metallic) * baseColor[i] / Math.PI;
-            var specular = fresnel * d * g / (4.0 * cosThetaI * cosThetaO);
+            var specular =
+                (fresnel * d * g / (4.0 * cosThetaI * cosThetaO)) + (fms * multiScatterShape);
 
             samples[i] = illuminant[i] * (diffuse + specular) * cosThetaI;
         }

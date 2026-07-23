@@ -1,5 +1,6 @@
 using System;
 using Hilke.Chromancer.Assets;
+using Hilke.Chromancer.Materials;
 using Hilke.Chromancer.Spectral;
 
 namespace Hilke.Chromancer.Rendering;
@@ -7,8 +8,12 @@ namespace Hilke.Chromancer.Rendering;
 /// <summary>
 /// The metallic-roughness material family (glTF 2.0-style workflow) — paired with
 /// <c>assets/shaders/metallic_roughness.glsl</c>, the dedicated fragment shader that
-/// implements the actual Cook-Torrance GGX + Schlick-Fresnel BRDF (see
-/// <see cref="SpectralMetallicRoughnessShading"/> for the GL-free reference it mirrors).
+/// implements the actual Cook-Torrance GGX + Schlick-Fresnel BRDF, plus its optional Kulla
+/// &amp; Conty 2017 multi-scatter energy-compensation lobe (see
+/// <see cref="SpectralMetallicRoughnessShading"/> for the GL-free reference it mirrors,
+/// and <see cref="Hilke.Chromancer.Materials.MicrofacetDistribution.Ess"/> for the
+/// compensation table <see cref="BindParameters"/> uploads, including when enabling that
+/// compensation is and is not appropriate).
 /// Loads (and hot-reload-tracks) that shader itself via <see cref="IShaderService"/> at
 /// construction, same as <see cref="LambertianMaterial"/> — see that type and
 /// <see cref="IMaterialFamily{TParameters}"/> for the family/instance split this
@@ -24,13 +29,16 @@ public sealed class MetallicRoughnessMaterial
 {
     /// <summary>One entity's instance of the metallic-roughness family's parameter set:
     /// a per-band base color (used as diffuse albedo when dielectric and as specular F0
-    /// when metallic), a metalness scalar (0 = dielectric, 1 = metal), and a perceptual
+    /// when metallic), a metalness scalar (0 = dielectric, 1 = metal), a perceptual
     /// roughness scalar (alpha = roughness^2, per <see cref="Hilke.Chromancer.Materials.MicrofacetBrdf"/>'s
-    /// remap).</summary>
+    /// remap), and whether the Kulla &amp; Conty multi-scatter energy-compensation lobe is
+    /// enabled (off by default — see <see cref="Hilke.Chromancer.Materials.MicrofacetBrdf"/>'s
+    /// remarks on when it is and is not a good fit).</summary>
     public readonly record struct Parameters(
         SpectralDistribution BaseColor,
         double Metallic,
-        double Roughness
+        double Roughness,
+        bool MultiScatterCompensation = false
     );
 
     private const string ShaderRelativePath = "metallic_roughness.glsl";
@@ -59,5 +67,16 @@ public sealed class MetallicRoughnessMaterial
         program.SetUniform("uBaseColor", parameters.BaseColor);
         program.SetUniform("uMetallic", (float)parameters.Metallic);
         program.SetUniform("uRoughness", (float)parameters.Roughness);
+        program.SetUniform("uMultiScatterCompensation", parameters.MultiScatterCompensation);
+
+        // Multi-scatter energy-compensation table: constant across every entity (depends
+        // only on the universal GGX model, not this instance's parameters) but re-uploaded
+        // here rather than once at construction, since a shader hot-reload swaps the
+        // underlying GLShaderProgram out from under this Handle -- see the type doc
+        // comment. Uploaded unconditionally (cheap, precomputed once per process) even
+        // when MultiScatterCompensation is off, so toggling it per-draw-call needs no
+        // extra upload.
+        program.SetUniform("uGgxEssTable", MicrofacetDistribution.GgxEssTableF32);
+        program.SetUniform("uGgxEavgTable", MicrofacetDistribution.GgxEavgTableF32);
     }
 }
