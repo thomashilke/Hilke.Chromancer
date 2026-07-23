@@ -4,7 +4,7 @@ namespace Hilke.Chromancer.Rendering;
 
 /// <summary>Approximate dominant wavelengths (nm) of the sRGB/Rec.709 primaries — used only
 /// to pick three representative bands (long/mid/short) when approximating full per-band
-/// dispersion as a 3-tap red/green/blue radial warp in <see cref="SpectralResolvePass"/>,
+/// dispersion as a 3-tap red/green/blue radial warp in <see cref="CameraOpticsPass"/>,
 /// since the shading pass has already integrated the full N-band spectrum into a single CIE
 /// XYZ value per pixel by the time the resolve pass runs (see feature plan: "Accumulating
 /// the existing N-band loop through that per-band lens offset").</summary>
@@ -15,12 +15,52 @@ public static class SensorPrimaryWavelengths
     public const double BlueNm = 466.0;
 }
 
+/// <summary>Depth-of-field parameters for <see cref="ThinLensCamera"/>'s optional bokeh
+/// blur (<see cref="CameraOpticsPass"/>): where the lens is focused, and how far the blur
+/// is allowed to spread. <c>null</c> on <see cref="ThinLensCamera.DepthOfField"/> disables
+/// depth of field entirely (every pixel renders in perfect focus — the pre-existing
+/// behavior, and <see cref="CameraOpticsPass"/>'s zero-cost default).</summary>
+public readonly struct DepthOfField
+{
+    /// <summary>Object distance, in millimeters, at which the lens is focused (perfectly
+    /// sharp) — the thin-lens circle-of-confusion formula's $S_1$. See <see
+    /// cref="Rendering.Camera.WorldUnitsToMillimeters"/> to derive this from a world-space
+    /// camera-to-subject distance.</summary>
+    public double FocusDistanceMm { get; }
+
+    /// <summary>Upper bound, in screen pixels, on the bokeh blur radius — caps the
+    /// per-pixel gather loop's worst-case sample count (see <see
+    /// cref="BokehDepthOfField.BlurRadiusPixels"/>) and how far a fully-defocused sample
+    /// (e.g. a background at optical infinity) can visually spread. 16 pixels is a
+    /// moderate, clearly visible default at typical window sizes without becoming
+    /// prohibitively expensive per pixel.</summary>
+    public double MaxBlurRadiusPixels { get; }
+
+    public DepthOfField(double focusDistanceMm, double maxBlurRadiusPixels = 16.0)
+    {
+        if (!(focusDistanceMm > 0.0))
+            throw new ArgumentOutOfRangeException(
+                nameof(focusDistanceMm),
+                "focusDistanceMm must be positive."
+            );
+        if (!(maxBlurRadiusPixels > 0.0))
+            throw new ArgumentOutOfRangeException(
+                nameof(maxBlurRadiusPixels),
+                "maxBlurRadiusPixels must be positive."
+            );
+        FocusDistanceMm = focusDistanceMm;
+        MaxBlurRadiusPixels = maxBlurRadiusPixels;
+    }
+}
+
 /// <summary>
 /// An idealized thin lens with a dispersive glass, plus the sensor behind it. Per the
 /// feature plan: the scene is approximated as infinitely far away, so the sensor sits
-/// exactly at the lens's focal plane and every ray is nominally in perfect focus — the only
-/// "defocus" this model produces is chromatic, from the glass's refractive index varying
-/// with wavelength (<see cref="Dispersion"/>).
+/// exactly at the lens's focal plane and every ray is nominally in perfect focus except for
+/// two effects layered on top of that idealization: chromatic aberration, from the glass's
+/// refractive index varying with wavelength (<see cref="Dispersion"/>), and — when <see
+/// cref="DepthOfField"/> is set — genuine defocus blur for scene points away from the
+/// focus plane, via <see cref="CameraOpticsPass"/>'s bokeh stage.
 /// </summary>
 public readonly struct ThinLensCamera
 {
@@ -59,11 +99,13 @@ public readonly struct ThinLensCamera
     /// grow with the square root of the signal itself — unlike e.g. dark-current/read
     /// noise, which is signal-independent and deliberately NOT modeled here (kept a
     /// single scalar, same minimalism as <see cref="SensorSensitivity"/> rather than a
-    /// full multi-term noise model). <see cref="SpectralResolve.ApplySensorNoise"/> is the
-    /// GL-free reference; <c>spectral_resolve.glsl</c> applies the identical formula per
-    /// dispersion tap so the red/green/blue channels each get an independent draw (visible
-    /// per-channel color grain, not just brightness grain). 0.0 (the default) is an ideal,
-    /// noiseless sensor.</summary>
+    /// full multi-term noise model). <see cref="SensorResolve.ApplyChannelShotNoise"/> is
+    /// the GL-free reference; <c>sensor_resolve.glsl</c> applies the identical formula per
+    /// RGB channel directly (not per dispersion tap -- dispersion's channel selection
+    /// already happened upstream in <see cref="CameraOpticsPass"/> by the time
+    /// <see cref="SensorPass"/> runs) -- each channel still gets an independent draw
+    /// (visible per-channel color grain, not just brightness grain). 0.0 (the default) is
+    /// an ideal, noiseless sensor.</summary>
     public double SensorNoiseAmount { get; }
 
     /// <summary>Requested scene-referred exposure (e.g. the caller's metering result —
@@ -90,10 +132,15 @@ public readonly struct ThinLensCamera
     public double MaxExposure { get; }
 
     /// <summary>The sensor's tone-mapping response curve (HDR scene-referred → display-
-    /// referred), applied by <see cref="SpectralResolvePass"/>/<see cref="SpectralResolve"/>
+    /// referred), applied by <see cref="SensorPass"/>/<see cref="SensorResolve"/>
     /// — a property of the camera/sensor model, same as <see cref="Exposure"/>, not of the
     /// pass that happens to evaluate it.</summary>
     public ToneMapOperator ToneMapper { get; }
+
+    /// <summary>Optional depth-of-field bokeh blur — see <see cref="Rendering.DepthOfField"/>.
+    /// <c>null</c> (the default) disables it: every pixel renders in perfect focus, same as
+    /// before this property existed.</summary>
+    public DepthOfField? DepthOfField { get; }
 
     public ThinLensCamera(
         double focalLengthMm,
@@ -106,7 +153,8 @@ public readonly struct ThinLensCamera
         double exposure = 1.0,
         double minExposure = 0.0,
         double maxExposure = double.PositiveInfinity,
-        ToneMapOperator toneMapper = ToneMapOperator.Reinhard
+        ToneMapOperator toneMapper = ToneMapOperator.Reinhard,
+        DepthOfField? depthOfField = null
     )
     {
         if (!(focalLengthMm > 0.0))
@@ -152,6 +200,7 @@ public readonly struct ThinLensCamera
         MaxExposure = maxExposure;
         Exposure = Math.Clamp(exposure, minExposure, maxExposure);
         ToneMapper = toneMapper;
+        DepthOfField = depthOfField;
     }
 
     /// <summary>Clear-aperture (entrance pupil) diameter in mm, $D = f / N$.</summary>
@@ -202,7 +251,7 @@ public readonly struct ThinLensCamera
     /// $h = f \tan(\text{fieldAngle})$, so $h(\lambda)/h_{\text{design}} = f(\lambda)/f_{\text{design}}$. Exactly 1 at
     /// <see cref="DesignWavelengthNm"/> (on-axis stays sharp/un-fringed there); departs from
     /// 1 off the design wavelength, growing the chromatic offset with field angle — this is
-    /// the factor <see cref="SpectralResolvePass"/> uses to warp its per-channel sample UV
+    /// the factor <see cref="CameraOpticsPass"/> uses to warp its per-channel sample UV
     /// and produce plausible color fringing.
     /// </summary>
     public double RadialMagnification(double wavelengthNm) =>
@@ -272,6 +321,27 @@ public readonly struct ThinLensCamera
             exposure,
             MinExposure,
             MaxExposure,
-            ToneMapper
+            ToneMapper,
+            DepthOfField
+        );
+
+    /// <summary>Returns a copy of this lens with only <see cref="DepthOfField"/> replaced —
+    /// every other property carries over unchanged. See <see cref="WithExposure"/> for why
+    /// <see cref="ThinLensCamera"/> uses this pattern instead of a <c>with</c> expression.
+    /// </summary>
+    public ThinLensCamera WithDepthOfField(DepthOfField? depthOfField) =>
+        new(
+            FocalLengthMm,
+            FNumber,
+            Dispersion,
+            DesignWavelengthNm,
+            SensorHeightMm,
+            SensorSensitivity,
+            SensorNoiseAmount,
+            Exposure,
+            MinExposure,
+            MaxExposure,
+            ToneMapper,
+            depthOfField
         );
 }

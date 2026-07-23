@@ -39,6 +39,23 @@ public sealed class Camera
 
     public Camera(ThinLensCamera lens) => Lens = lens;
 
+    /// <summary>Converts a lens/sensor specification in millimeters (e.g. <see
+    /// cref="Hilke.Chromancer.Rendering.ThinLensCamera.ApertureDiameterMm"/>, <see
+    /// cref="Hilke.Chromancer.Rendering.DepthOfField.FocusDistanceMm"/>) into this camera's
+    /// world-unit scale — the same mm-per-world-unit ratio <see cref="NearPlane"/> already
+    /// applies to <see cref="Hilke.Chromancer.Rendering.ThinLensCamera.FocalLengthMm"/>.
+    /// Used by <see cref="CameraOpticsPass"/>'s bokeh stage, whose circle-of-confusion math
+    /// needs every length in the same unit as the depth buffer's reconstructed linear
+    /// (world-unit) distance.</summary>
+    public float MillimetersToWorldUnits(double millimeters) =>
+        (float)(millimeters / MillimetersPerWorldUnit);
+
+    /// <summary>Inverse of <see cref="MillimetersToWorldUnits"/> — converts a world-unit
+    /// distance (e.g. a scene's camera-to-subject distance) into millimeters, for
+    /// constructing a <see cref="Hilke.Chromancer.Rendering.DepthOfField"/> focused on a
+    /// point at a known world-space distance.</summary>
+    public double WorldUnitsToMillimeters(float worldUnits) => worldUnits * MillimetersPerWorldUnit;
+
     public Matrix4x4 ViewMatrix() =>
         Matrix4x4.CreateLookAt(
             Transform.Position,

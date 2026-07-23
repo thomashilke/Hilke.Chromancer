@@ -45,7 +45,7 @@ public sealed class AutoExposure
     /// <summary>Given the <paramref name="currentExposure"/> (the free parameter this
     /// returns an updated value for -- <c>ThinLensCamera.Exposure</c>), the lens's actual
     /// <paramref name="currentSensorExposureGain"/> (<c>ThinLensCamera.SensorExposureGain()</c>
-    /// at that same exposure -- <see cref="SpectralResolvePass"/>'s real per-pixel
+    /// at that same exposure -- <see cref="SensorPass"/>'s real per-pixel
     /// multiplier, which folds in <c>ApertureIrradianceFactor</c>/<c>SensorSensitivity</c>
     /// on top of <paramref name="currentExposure"/> itself), and this frame's
     /// <paramref name="measuredSceneLuminance"/> (the raw, un-exposed average CIE Y the

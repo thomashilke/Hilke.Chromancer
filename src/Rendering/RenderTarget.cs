@@ -6,7 +6,7 @@ namespace Hilke.Chromancer.Rendering;
 /// <summary>
 /// Bundles a <see cref="GLFramebuffer"/> with the <see cref="GLTexture"/>s it owns — a pass
 /// that needs off-screen output (e.g. <see cref="SpectralShadingPass"/> accumulating CIE
-/// XYZ before <see cref="SpectralResolvePass"/> resolves it to a display color) constructs
+/// XYZ before <see cref="CameraOpticsPass"/>/<see cref="SensorPass"/> resolve it to a display color) constructs
 /// and disposes its own, per the "a pass owns its resources" rule. The color attachment is
 /// a float texture (<see cref="InternalFormat.Rgb32f"/>): CIE XYZ tristimulus values are
 /// unbounded scene-referred radiometric quantities, not [0, 1] display colors, so they
@@ -18,7 +18,7 @@ namespace Hilke.Chromancer.Rendering;
 /// sample per pixel; <see cref="Resolve"/> then box-filters that multisample color+depth
 /// down into <see cref="Color"/>/<see cref="Depth"/> via <c>glBlitFramebuffer</c>. Every
 /// downstream consumer (<see cref="AutoExposurePass"/>'s mipmap luminance average,
-/// <see cref="SpectralResolvePass"/>'s radially-warped per-band dispersion taps) keeps
+/// <see cref="CameraOpticsPass"/>'s radially-warped per-band dispersion taps) keeps
 /// reading <see cref="Color"/> exactly as before — neither `texture()` sampling nor
 /// <see cref="GLTexture.GenerateMipmaps"/> is legal directly on a multisample image, so a
 /// resolve step is mandatory, not optional, and <see cref="Color"/>/<see cref="Depth"/>
@@ -102,6 +102,8 @@ public sealed class RenderTarget : IDisposable
         }
         Depth.SetParameter(TextureParameterName.TextureMinFilter, (int)GLEnum.Nearest);
         Depth.SetParameter(TextureParameterName.TextureMagFilter, (int)GLEnum.Nearest);
+        Depth.SetParameter(TextureParameterName.TextureWrapS, (int)GLEnum.ClampToEdge);
+        Depth.SetParameter(TextureParameterName.TextureWrapT, (int)GLEnum.ClampToEdge);
 
         Framebuffer = new GLFramebuffer(gl);
         Framebuffer.AttachColor(0, Color);

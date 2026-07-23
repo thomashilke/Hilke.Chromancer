@@ -3,6 +3,7 @@
     <Project Path="src/App/App.csproj" />
     <Project Path="src/Assets/Assets.csproj" />
     <Project Path="src/BrdfBench/BrdfBench.csproj" />
+    <Project Path="src/FurnaceTest/FurnaceTest.csproj" />
     <Project Path="src/Materials/Materials.csproj" />
     <Project Path="src/Rendering/Rendering.csproj" />
     <Project Path="src/Spectral/Spectral.csproj" />

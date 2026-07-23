@@ -5,15 +5,15 @@ using Hilke.Chromancer.Spectral;
 namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
-/// GL-free reference implementation of the resolve step <see cref="SpectralResolvePass"/>'s
-/// fragment shader performs per pixel: exposure, then luminance-preserving tone mapping
-/// (<see cref="ToneMapping"/>), then CIE XYZ (D65-referenced) to linear sRGB via the
-/// standard IEC 61966-2-1 primaries matrix, then the sRGB opto-electronic transfer function
-/// (OETF). Per the feature plan, this is deliberately the *only* place radiometric
-/// quantities become display colors. Kept independent of any GL type so the matrix/OETF/
-/// tone-map constants can be validated against known references — the CIE XYZ D65 white
-/// point maps to sRGB (1, 1, 1); each tone mapper reproduces its published reference curve
-/// — without a graphics context.
+/// Offline CIE XYZ → sRGB reference used by tone-mapped bakes outside the live GPU
+/// pipeline (<see cref="AtmosphereEnvironmentImage"/>, <see cref="HdrEnvironmentImage"/>,
+/// BrdfBench) — not read by any shader; the live pipeline's equivalent math now lives in
+/// <see cref="CameraOpticsPass"/>/<c>dispersion_vignette.glsl</c> (XYZ→linear sRGB,
+/// vignetting) and <see cref="SensorPass"/>/<see cref="SensorResolve"/>/
+/// <c>sensor_resolve.glsl</c> (exposure, noise, tone mapping, OETF, dither). Kept
+/// independent of any GL type so the matrix/OETF/tone-map constants can be validated
+/// against known references — the CIE XYZ D65 white point maps to sRGB (1, 1, 1); each
+/// tone mapper reproduces its published reference curve — without a graphics context.
 /// </summary>
 public static class SpectralResolve
 {
@@ -45,11 +45,10 @@ public static class SpectralResolve
     /// signal-independent, is deliberately not modeled as a separate term).
     /// <paramref name="standardNormalSample"/> is a caller-supplied $\mathcal{N}(0,1)$ draw, kept
     /// explicit rather than sourced internally so this stays a deterministic pure function
-    /// (<c>spectral_resolve.glsl</c> derives its own per-pixel/per-frame hash-based draws —
-    /// one independently per dispersion tap, so the combined red/green/blue output shows
-    /// per-channel color grain even though a single call here only perturbs luminance and
-    /// rescales X/Y/Z uniformly, the same chromaticity-preserving trick <see
-    /// cref="ApplyExposureAndToneMap"/>'s own tone-map ratio uses). The noisy luminance is
+    /// (matching <see cref="SensorResolve.ApplyChannelShotNoise"/>'s identical reasoning for
+    /// the live GPU pipeline's own per-channel noise draws). A single call here only
+    /// perturbs luminance and rescales X/Y/Z uniformly, the same chromaticity-preserving trick <see
+    /// cref="ApplyExposureAndToneMap"/>'s own tone-map ratio uses. The noisy luminance is
     /// clamped to >= 0 (a photon count can't go negative). No-op when
     /// <paramref name="sensorNoiseAmount"/> &lt;= 0 (the default, ideal noiseless sensor)
     /// or the input has no luminance to begin with.</summary>

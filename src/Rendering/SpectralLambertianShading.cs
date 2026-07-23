@@ -14,7 +14,7 @@ namespace Hilke.Chromancer.Rendering;
 /// reflectance scale — the feature plan's "Validate on a single Lambertian sphere ...
 /// output chromaticity should match the expected value analytically") and so
 /// <c>Program</c> can reuse the exact same formula to pick a physically-grounded default
-/// exposure for <see cref="SpectralResolvePass"/>.
+/// exposure for <see cref="SensorPass"/>.
 /// </summary>
 public static class SpectralLambertianShading
 {

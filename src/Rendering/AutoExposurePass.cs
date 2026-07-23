@@ -7,7 +7,7 @@ namespace Hilke.Chromancer.Rendering;
 /// <summary>
 /// Meters <see cref="SpectralShadingPass"/>'s CIE XYZ output (published under
 /// <see cref="SpectralShadingPass.OutputKey"/>) and updates <see cref="Camera"/>.Lens's
-/// <c>Exposure</c> via <see cref="AutoExposure"/> before <see cref="SpectralResolvePass"/>
+/// <c>Exposure</c> via <see cref="AutoExposure"/> before <see cref="CameraOpticsPass"/>/<see cref="SensorPass"/>
 /// reads it — the third stage <see cref="View"/> wires in between shading and resolve when
 /// constructed with an <see cref="Rendering.AutoExposure"/>.
 ///
@@ -25,7 +25,7 @@ namespace Hilke.Chromancer.Rendering;
 ///
 /// Owns the small off-screen log-luminance render target and the shader
 /// <see cref="IShaderService"/> loads it through — the same "a pass owns its own GL
-/// resources" rule <see cref="SpectralShadingPass"/>/<see cref="SpectralResolvePass"/>
+/// resources" rule <see cref="SpectralShadingPass"/>/<see cref="CameraOpticsPass"/>/<see cref="SensorPass"/>
 /// follow.
 /// </summary>
 public sealed class AutoExposurePass : IRenderPass

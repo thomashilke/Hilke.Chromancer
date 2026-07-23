@@ -4,7 +4,7 @@ using System.Numerics;
 namespace Hilke.Chromancer.Rendering;
 
 /// <summary>Shared camera projection math, used by both <see cref="SpectralShadingPass"/>
-/// (rasterization) and <see cref="SpectralResolvePass"/> (vignetting/lens field-angle math),
+/// (rasterization) and <see cref="CameraOpticsPass"/> (vignetting/lens field-angle math),
 /// so both stay consistent with the same projection.</summary>
 internal static class CameraMath
 {

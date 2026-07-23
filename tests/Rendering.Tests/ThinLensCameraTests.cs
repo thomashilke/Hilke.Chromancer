@@ -389,4 +389,82 @@ public class ThinLensCameraTests
         Assert.Equal(0.1, updated.SensorNoiseAmount, 9);
         Assert.Equal(2.0, updated.Exposure, 9);
     }
+
+    [Fact]
+    public void Constructor_DefaultDepthOfField_IsNull()
+    {
+        var camera = NBk7Camera();
+
+        Assert.Null(camera.DepthOfField);
+    }
+
+    [Fact]
+    public void DepthOfField_Constructor_RejectsNonPositiveFocusDistance()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DepthOfField(focusDistanceMm: 0.0));
+    }
+
+    [Fact]
+    public void DepthOfField_Constructor_RejectsNonPositiveMaxBlurRadius()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new DepthOfField(focusDistanceMm: 5000.0, maxBlurRadiusPixels: 0.0)
+        );
+    }
+
+    [Fact]
+    public void DepthOfField_Constructor_DefaultMaxBlurRadiusPixels_Is16()
+    {
+        var dof = new DepthOfField(focusDistanceMm: 5000.0);
+
+        Assert.Equal(16.0, dof.MaxBlurRadiusPixels, 9);
+    }
+
+    [Fact]
+    public void WithDepthOfField_ReplacesOnlyDepthOfField_PreservesEverythingElse()
+    {
+        var camera = new ThinLensCamera(
+            85.0,
+            1.8,
+            SellmeierGlass.NBk7,
+            exposure: 2.0,
+            toneMapper: ToneMapOperator.Aces
+        );
+
+        var updated = camera.WithDepthOfField(new DepthOfField(focusDistanceMm: 3000.0));
+
+        Assert.Equal(camera.FocalLengthMm, updated.FocalLengthMm, 9);
+        Assert.Equal(camera.FNumber, updated.FNumber, 9);
+        Assert.Equal(camera.Dispersion, updated.Dispersion);
+        Assert.Equal(camera.DesignWavelengthNm, updated.DesignWavelengthNm, 9);
+        Assert.Equal(camera.SensorHeightMm, updated.SensorHeightMm, 9);
+        Assert.Equal(camera.SensorSensitivity, updated.SensorSensitivity, 9);
+        Assert.Equal(camera.SensorNoiseAmount, updated.SensorNoiseAmount, 9);
+        Assert.Equal(camera.Exposure, updated.Exposure, 9);
+        Assert.Equal(camera.MinExposure, updated.MinExposure, 9);
+        Assert.Equal(camera.MaxExposure, updated.MaxExposure);
+        Assert.Equal(camera.ToneMapper, updated.ToneMapper);
+        Assert.Null(camera.DepthOfField);
+        Assert.NotNull(updated.DepthOfField);
+        Assert.Equal(3000.0, updated.DepthOfField!.Value.FocusDistanceMm, 9);
+    }
+
+    [Fact]
+    public void WithExposure_PreservesDepthOfField()
+    {
+        var camera = new ThinLensCamera(
+            50.0,
+            2.8,
+            SellmeierGlass.NBk7,
+            exposure: 1.0,
+            depthOfField: new DepthOfField(focusDistanceMm: 5000.0, maxBlurRadiusPixels: 10.0)
+        );
+
+        var updated = camera.WithExposure(2.0);
+
+        Assert.NotNull(updated.DepthOfField);
+        Assert.Equal(5000.0, updated.DepthOfField!.Value.FocusDistanceMm, 9);
+        Assert.Equal(10.0, updated.DepthOfField!.Value.MaxBlurRadiusPixels, 9);
+        Assert.Equal(2.0, updated.Exposure, 9);
+    }
 }

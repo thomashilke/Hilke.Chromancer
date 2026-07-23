@@ -198,6 +198,14 @@ public class Program
             previousCameraDistance
             * MathF.Tan(previousFieldOfViewYRadians * 0.5f)
             / MathF.Tan(sceneCamera.FieldOfViewYRadians * 0.5f);
+
+        // Focus the lens on the main sphere's center -- the same distanceWorld the
+        // turntable controller below places the camera at. CameraOpticsPass's bokeh stage
+        // then blurs anything farther out of that focus plane, most visibly the distant
+        // atmosphere sky sphere (skyEntity, radius 40) in the background.
+        sceneCamera.Lens = sceneCamera.Lens.WithDepthOfField(
+            new DepthOfField(focusDistanceMm: sceneCamera.WorldUnitsToMillimeters(cameraDistance))
+        );
         // Turntable camera controller: left-drag orbits, middle-drag pans, scroll zooms
         // (see TurntableCameraController's doc comment) -- replaces what used to be a
         // fixed Transform.Position assignment; distance/azimuth/elevation below match that

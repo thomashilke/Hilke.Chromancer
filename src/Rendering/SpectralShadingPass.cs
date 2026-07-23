@@ -14,7 +14,7 @@ namespace Hilke.Chromancer.Rendering;
 /// wavelength loop every material's shader runs) summing light contributions, no
 /// per-band/per-light framebuffers or blending, per the plan's "first cut" scope — and
 /// publishes the resulting XYZ texture under <see cref="OutputKey"/> for
-/// <see cref="SpectralResolvePass"/> to consume via <see cref="RenderPassContext.GetInput{T}"/>.
+/// <see cref="CameraOpticsPass"/> to consume via <see cref="RenderPassContext.GetInput{T}"/>.
 /// Owns the render target it was constructed with (disposes it on <see cref="Dispose"/>);
 /// <see cref="Scene"/>'s meshes and materials are owned by whoever built the scene, not
 /// this pass.
@@ -36,6 +36,7 @@ namespace Hilke.Chromancer.Rendering;
 public sealed class SpectralShadingPass : IRenderPass
 {
     public const string OutputKey = "SpectralXyz";
+    public const string DepthOutputKey = "SpectralDepth";
 
     /// <summary>Upper bound on <see cref="Scene.Lights"/> contributions summed per pixel —
     /// matches <c>MAX_LIGHTS</c> in every material's fragment shader (e.g.
@@ -153,6 +154,7 @@ public sealed class SpectralShadingPass : IRenderPass
 
         _target.Resolve();
         context.SetOutput(OutputKey, _target.Color);
+        context.SetOutput(DepthOutputKey, _target.Depth);
     }
 
     public void Dispose()

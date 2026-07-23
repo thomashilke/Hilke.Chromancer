@@ -2,8 +2,9 @@
 #version 460 core
 
 void main() {
-    // Fullscreen-covering triangle from gl_VertexID alone -- same trick as
-    // spectral_resolve.glsl's vertex stage.
+    // Fullscreen-covering triangle from gl_VertexID alone -- same trick as every
+    // fullscreen pass in this codebase (see sensor_resolve.glsl, dispersion_vignette.glsl,
+    // bokeh_depth_of_field.glsl).
     vec2 pos = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
     gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);
 }

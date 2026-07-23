@@ -3,8 +3,8 @@ using System;
 namespace Hilke.Chromancer.Rendering;
 
 /// <summary>Selectable tone-mapping operators for <see cref="SpectralResolve"/>/
-/// <see cref="SpectralResolvePass"/>, replacing the shading skeleton's fixed
-/// clamp-then-OETF step with a real HDR → display compression curve.</summary>
+/// <see cref="SensorResolve"/>/<see cref="SensorPass"/>, replacing the shading skeleton's
+/// fixed clamp-then-OETF step with a real HDR → display compression curve.</summary>
 public enum ToneMapOperator
 {
     Reinhard,
@@ -13,7 +13,7 @@ public enum ToneMapOperator
 
 /// <summary>
 /// GL-free reference implementations of the tone-mapping curves
-/// <see cref="SpectralResolve"/>/<c>spectral_resolve.glsl</c> apply, each validated against
+/// <see cref="SpectralResolve"/>/<see cref="SensorResolve"/> apply, each validated against
 /// its published reference curve (feature plan: "each tone mapper reproduces its published
 /// reference curve on a synthetic HDR test ramp"). Both curves map a non-negative scene-
 /// referred luminance value to a display-referred value in [0, 1]; <see cref="SpectralResolve"/>

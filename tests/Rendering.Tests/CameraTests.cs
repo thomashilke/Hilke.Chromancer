@@ -102,6 +102,30 @@ public class CameraTests
     }
 
     [Fact]
+    public void MillimetersToWorldUnits_MatchesNearPlaneConversionRatio()
+    {
+        var camera = new Camera(new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7));
+
+        Assert.Equal(
+            camera.NearPlane,
+            camera.MillimetersToWorldUnits(camera.Lens.FocalLengthMm),
+            6
+        );
+    }
+
+    [Fact]
+    public void WorldUnitsToMillimeters_IsInverseOfMillimetersToWorldUnits()
+    {
+        var camera = new Camera(new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7));
+        const double originalMm = 5190.0;
+
+        var worldUnits = camera.MillimetersToWorldUnits(originalMm);
+        var roundTripMm = camera.WorldUnitsToMillimeters(worldUnits);
+
+        Assert.Equal(originalMm, roundTripMm, 2);
+    }
+
+    [Fact]
     public void ProjectionMatrix_DefaultFarPlane_MatchesThePlan()
     {
         var camera = new Camera(new ThinLensCamera(50.0, 2.8, SellmeierGlass.NBk7));
