@@ -184,7 +184,7 @@ public class Program
             outputMin: -0.5,
             outputMax: 0.5
         );
-        var autoExposure = new AutoExposure(autoExposurePid, targetLuminance: 0.18 * 1.5);
+        var autoExposure = new AutoExposure(autoExposurePid, targetLuminance: 0.18);
 
         // The camera used to sit at a fixed distance under an arbitrary fixed 45° FOV
         // (pre camera-lens-FOV refactor); FieldOfViewYRadians is now derived from the lens
