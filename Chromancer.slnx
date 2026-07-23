@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/App/App.csproj" />
     <Project Path="src/Assets/Assets.csproj" />
+    <Project Path="src/BrdfBench/BrdfBench.csproj" />
     <Project Path="src/Materials/Materials.csproj" />
     <Project Path="src/Rendering/Rendering.csproj" />
     <Project Path="src/Spectral/Spectral.csproj" />
@@ -9,6 +10,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Assets.Tests/Assets.Tests.csproj" />
+    <Project Path="tests/BrdfBench.Tests/BrdfBench.Tests.csproj" />
     <Project Path="tests/Materials.Tests/Materials.Tests.csproj" />
     <Project Path="tests/Rendering.Tests/Rendering.Tests.csproj" />
     <Project Path="tests/Spectral.Tests/Spectral.Tests.csproj" />

@@ -97,6 +97,80 @@ public class MeasuredIorPresetsTests
         }
     }
 
+    [Theory]
+    [InlineData(431.0, 2.19, 3.04)]
+    [InlineData(549.0, 3.18, 3.33)]
+    [InlineData(704.0, 3.05, 3.39)]
+    public void Chromium_AtTabulatedWavelength_MatchesJohnsonChristy(
+        double wavelengthNm,
+        double n,
+        double k
+    )
+    {
+        var ior = MeasuredIorPresets.Chromium(SingleBandAt(wavelengthNm))[0];
+
+        Assert.Equal(n, ior.Real, 6);
+        Assert.Equal(k, ior.Imaginary, 6);
+    }
+
+    [Theory]
+    [InlineData(431.0, 1.71, 2.82)]
+    [InlineData(549.0, 1.92, 3.61)]
+    [InlineData(704.0, 2.06, 4.50)]
+    public void Nickel_AtTabulatedWavelength_MatchesJohnsonChristy(
+        double wavelengthNm,
+        double n,
+        double k
+    )
+    {
+        var ior = MeasuredIorPresets.Nickel(SingleBandAt(wavelengthNm))[0];
+
+        Assert.Equal(n, ior.Real, 6);
+        Assert.Equal(k, ior.Imaginary, 6);
+    }
+
+    [Theory]
+    [InlineData(516.60, 0.87340, 6.2418)]
+    [InlineData(619.93, 1.36600, 7.4052)]
+    [InlineData(774.91, 2.61540, 8.4914)]
+    public void Aluminium_AtTabulatedWavelength_MatchesRakic(
+        double wavelengthNm,
+        double n,
+        double k
+    )
+    {
+        var ior = MeasuredIorPresets.Aluminium(SingleBandAt(wavelengthNm))[0];
+
+        Assert.Equal(n, ior.Real, 6);
+        Assert.Equal(k, ior.Imaginary, 6);
+    }
+
+    [Fact]
+    public void Aluminium_NormalIncidenceReflectance_IsHighAndFairlyFlatAcrossVisible()
+    {
+        // Real aluminium mirrors reflect ~85-95% fairly uniformly across the visible range --
+        // its defining "neutral, very bright" appearance, unlike gold/copper's red-biased hue.
+        var range = SpectralRange.Default;
+        var ior = MeasuredIorPresets.Aluminium(range);
+        for (var i = 0; i < range.SampleCount; i++)
+            Assert.InRange(Fresnel.Reflectance(1.0, ior[i], 1.0), 0.85, 0.95);
+    }
+
+    [Fact]
+    public void Chromium_And_Nickel_ResampleConsistently_OverTheRendererDefaultRange()
+    {
+        var range = SpectralRange.Default;
+        var chromium = MeasuredIorPresets.Chromium(range);
+        var nickel = MeasuredIorPresets.Nickel(range);
+        for (var i = 0; i < range.SampleCount; i++)
+        {
+            Assert.True(chromium[i].Real >= 0.0 && double.IsFinite(chromium[i].Real));
+            Assert.True(chromium[i].Imaginary > 0.0 && double.IsFinite(chromium[i].Imaginary));
+            Assert.True(nickel[i].Real >= 0.0 && double.IsFinite(nickel[i].Real));
+            Assert.True(nickel[i].Imaginary > 0.0 && double.IsFinite(nickel[i].Imaginary));
+        }
+    }
+
     [Fact]
     public void TungstenCarbide_AtZeroCobalt_ReducesExactlyToTungsten()
     {

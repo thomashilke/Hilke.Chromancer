@@ -84,6 +84,72 @@ public static class MeasuredIorPresets
         (821.0, 2.53, 4.88),
     };
 
+    // (wavelength nm, n, k), P. B. Johnson and R. W. Christy, "Optical constants of
+    // transition metals: Ti, V, Cr, Mn, Fe, Co, Ni, and Pd," Phys. Rev. B 9, 5056-5070
+    // (1974) -- same source/grid as CobaltSamples/IronSamples above, restricted to 368-821 nm.
+    private static readonly (double Nm, double N, double K)[] ChromiumSamples =
+    {
+        (368.0, 1.87, 2.69),
+        (381.0, 1.92, 2.74),
+        (397.0, 2.00, 2.83),
+        (413.0, 2.08, 2.93),
+        (431.0, 2.19, 3.04),
+        (451.0, 2.33, 3.14),
+        (471.0, 2.51, 3.24),
+        (496.0, 2.75, 3.30),
+        (521.0, 2.94, 3.33),
+        (549.0, 3.18, 3.33),
+        (582.0, 3.22, 3.30),
+        (617.0, 3.17, 3.30),
+        (659.0, 3.09, 3.34),
+        (704.0, 3.05, 3.39),
+        (756.0, 3.08, 3.42),
+        (821.0, 3.20, 3.48),
+    };
+
+    // (wavelength nm, n, k), Johnson & Christy 1974 (same reference/grid as Chromium above),
+    // restricted to 368-821 nm.
+    private static readonly (double Nm, double N, double K)[] NickelSamples =
+    {
+        (368.0, 1.70, 2.40),
+        (381.0, 1.72, 2.48),
+        (397.0, 1.72, 2.57),
+        (413.0, 1.70, 2.69),
+        (431.0, 1.71, 2.82),
+        (451.0, 1.73, 2.95),
+        (471.0, 1.78, 3.09),
+        (496.0, 1.82, 3.25),
+        (521.0, 1.85, 3.42),
+        (549.0, 1.92, 3.61),
+        (582.0, 1.96, 3.80),
+        (617.0, 1.99, 4.02),
+        (659.0, 1.99, 4.26),
+        (704.0, 2.06, 4.50),
+        (756.0, 2.13, 4.73),
+        (821.0, 2.26, 4.97),
+    };
+
+    // (wavelength nm, n, k), A. D. Rakic, "Algorithm for the determination of intrinsic
+    // optical constants of metal films: application to aluminum," Appl. Opt. 34, 4755-4767
+    // (1995) (as republished by the refractiveindex.info database), restricted to the
+    // (irregularly spaced) native points spanning 364.66-815.69 nm.
+    private static readonly (double Nm, double N, double K)[] AluminiumSamples =
+    {
+        (364.66, 0.39877, 4.3957),
+        (413.28, 0.52135, 5.0008),
+        (442.80, 0.60790, 5.3676),
+        (476.87, 0.72780, 5.7781),
+        (516.60, 0.87340, 6.2418),
+        (563.57, 1.07280, 6.7839),
+        (619.93, 1.36600, 7.4052),
+        (652.25, 1.57240, 7.7354),
+        (688.81, 1.83010, 8.0601),
+        (729.32, 2.16060, 8.3565),
+        (774.91, 2.61540, 8.4914),
+        (794.78, 2.76750, 8.3866),
+        (815.69, 2.76680, 8.2573),
+    };
+
     // (wavelength nm, n, k), Johnson & Christy 1974 (same reference/grid as Cobalt above),
     // restricted to 368-821 nm.
     private static readonly (double Nm, double N, double K)[] IronSamples =
@@ -135,6 +201,15 @@ public static class MeasuredIorPresets
 
     /// <summary>Copper (Cu), Johnson &amp; Christy 1972, resampled onto <paramref name="range"/>.</summary>
     public static ComplexIor Copper(SpectralRange range) => Build(CopperSamples, range);
+
+    /// <summary>Chromium (Cr), Johnson &amp; Christy 1974, resampled onto <paramref name="range"/>.</summary>
+    public static ComplexIor Chromium(SpectralRange range) => Build(ChromiumSamples, range);
+
+    /// <summary>Nickel (Ni), Johnson &amp; Christy 1974, resampled onto <paramref name="range"/>.</summary>
+    public static ComplexIor Nickel(SpectralRange range) => Build(NickelSamples, range);
+
+    /// <summary>Aluminium (Al), Rakić 1995, resampled onto <paramref name="range"/>.</summary>
+    public static ComplexIor Aluminium(SpectralRange range) => Build(AluminiumSamples, range);
 
     /// <summary>
     /// A cemented tungsten carbide ("hardmetal"), e.g. a WC-Co cutting-tool insert grade,

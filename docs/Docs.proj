@@ -1,0 +1,61 @@
+<Project DefaultTargets="Docs">
+
+  <!--
+    Orchestrates the docs/ build: (1) run BrdfBench against the local MERL BRDF dataset to
+    (re)generate its JSON report, (2) run the Python plotting script to turn that JSON into
+    SVG plots + docfx markdown pages under articles/brdf-bench and images/brdf-bench, (3)
+    run docfx itself.
+
+    Usage (from anywhere; paths below are resolved relative to this file):
+      dotnet msbuild docs/Docs.proj
+      dotnet msbuild docs/Docs.proj -t:Docs                          (equivalent, explicit)
+      dotnet msbuild docs/Docs.proj -p:MerlDatasetDir=/path/to/brdfs (override dataset location)
+
+    The MERL BRDF database is a large (~3.3 GB), license-gated dataset that is never
+    committed to this repo (see /assets/datasets/ in .gitignore) — download it manually
+    per https://www.merl.com/brdf/ before running this script for the first time. Step (1)
+    is allowed to fail (WarnAndContinue) so a docs rebuild on a machine without the dataset
+    still succeeds off whatever BrdfBench JSON a previous run already produced; step (2)
+    only hard-fails if no JSON exists at all yet.
+  -->
+
+  <PropertyGroup>
+    <RepoRoot>$(MSBuildThisFileDirectory)..</RepoRoot>
+    <DocsDir>$(MSBuildThisFileDirectory)</DocsDir>
+
+    <BrdfBenchProjectPath>$(RepoRoot)/src/BrdfBench/BrdfBench.csproj</BrdfBenchProjectPath>
+    <MerlDatasetDir Condition="'$(MerlDatasetDir)' == ''">$(RepoRoot)/assets/datasets/MERL-BRDF-Database/brdfs</MerlDatasetDir>
+
+    <BrdfBenchDataDir>$(DocsDir)data/brdf-bench</BrdfBenchDataDir>
+    <BrdfBenchJson>$(BrdfBenchDataDir)/results.json</BrdfBenchJson>
+
+    <PythonExe Condition="'$(PythonExe)' == ''">python3</PythonExe>
+    <PlotsScript>$(DocsDir)tools/generate_brdf_bench_plots.py</PlotsScript>
+
+    <DocfxJsonPath>$(DocsDir)docfx.json</DocfxJsonPath>
+  </PropertyGroup>
+
+  <Target Name="GenerateBrdfBenchData">
+    <Exec
+      Command="dotnet run --project &quot;$(BrdfBenchProjectPath)&quot; -c Release -- &quot;$(MerlDatasetDir)&quot; --json &quot;$(BrdfBenchJson)&quot;"
+      WorkingDirectory="$(RepoRoot)"
+      ContinueOnError="WarnAndContinue"
+    />
+  </Target>
+
+  <Target Name="GenerateBrdfBenchPlots" DependsOnTargets="GenerateBrdfBenchData">
+    <Error
+      Condition="!Exists('$(BrdfBenchJson)')"
+      Text="BrdfBench produced no data at '$(BrdfBenchJson)' (MERL dataset missing at '$(MerlDatasetDir)'?) and no previously generated JSON exists to fall back on -- cannot generate BRDF-bench plots. Download the MERL BRDF database per https://www.merl.com/brdf/, or pass -p:MerlDatasetDir=&lt;path&gt;."
+    />
+    <Exec
+      Command="&quot;$(PythonExe)&quot; &quot;$(PlotsScript)&quot; --data &quot;$(BrdfBenchJson)&quot; --docs-dir &quot;$(DocsDir)&quot;"
+      WorkingDirectory="$(RepoRoot)"
+    />
+  </Target>
+
+  <Target Name="Docs" DependsOnTargets="GenerateBrdfBenchPlots">
+    <Exec Command="dotnet docfx &quot;$(DocfxJsonPath)&quot;" WorkingDirectory="$(DocsDir)" />
+  </Target>
+
+</Project>

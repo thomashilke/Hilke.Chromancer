@@ -480,3 +480,8 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# BRDF validation data
+# MERL BRDF database samples (license-restricted, ~3.25 GB) used by src/BrdfBench;
+# download manually per https://www.merl.com/brdf/, never commit.
+/assets/datasets/
