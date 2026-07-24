@@ -48,12 +48,21 @@ uniform float uReflectance[BAND_COUNT]; // unitless Lambertian albedo per band, 
 
 // Image-based ambient lighting (Rendering.EnvironmentLight / Assets.EnvironmentIrradianceMap):
 // uEnvironmentIrradiance stores a precomputed cosine-weighted hemisphere irradiance map,
-// already divided by pi, as a Jakob-Hanika (C0,C1,C2) coefficient texture -- same encoding
-// SpectralTextureAssetImporter uses for material color textures. uHasEnvironment gates the
-// whole term off when Scene.Environment is null.
+// already divided by pi, as a Jakob-Hanika (C0,C1,C2) coefficient texture in RGB -- same
+// encoding SpectralTextureAssetImporter uses for material color textures -- plus a linear
+// scale in alpha (Assets.SpectralTextureData.Scales, 1.0 for ordinary LDR-sourced
+// environments; only genuinely HDR sources like Rendering.AtmosphereEnvironmentImage's
+// procedural sky populate it with anything else -- see Rendering.EnvironmentTextures'
+// doc comment). This texture holds baked-in radiance directly (unlike uReflectance, which
+// is multiplied by the *real* uIlluminant above) -- reconstructing it needs
+// uEnvironmentIlluminant, the per-band weight Spectral.RgbSpectralUpsampling.
+// ReferenceIlluminantPerBand's doc comment derives, or the reconstructed hue drifts from
+// the original color (worst for saturated colors, e.g. a clear sky's blue reading green).
+// uHasEnvironment gates the whole term off when Scene.Environment is null.
 uniform sampler2D uEnvironmentIrradiance;
 uniform bool uHasEnvironment;
 uniform float uEnvironmentIntensity;
+uniform float uEnvironmentIlluminant[BAND_COUNT];
 
 // Mirrors Spectral.SigmoidPolynomial.Sigmoid/Evaluate exactly: x is the band's wavelength
 // remapped to [-1, 1], matching SpectralRange's uniform-band-width layout.
@@ -95,10 +104,10 @@ void main() {
     }
 
     if (uHasEnvironment) {
-        vec3 envCoeffs = texture(uEnvironmentIrradiance, directionToEquirectangularUv(n)).rgb;
+        vec4 envCoeffs = texture(uEnvironmentIrradiance, directionToEquirectangularUv(n));
         for (int band = 0; band < BAND_COUNT; ++band) {
             float bandX = 2.0 * (float(band) + 0.5) / float(BAND_COUNT) - 1.0;
-            float irradiance = sigmoidPolynomial(envCoeffs, bandX) * uEnvironmentIntensity;
+            float irradiance = sigmoidPolynomial(envCoeffs.rgb, bandX) * envCoeffs.a * uEnvironmentIlluminant[band] * uEnvironmentIntensity;
             float radiance = irradiance * uReflectance[band] / 3.14159265358979323846;
             x += radiance * uXBar[band];
             y += radiance * uYBar[band];

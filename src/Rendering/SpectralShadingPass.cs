@@ -52,6 +52,11 @@ public sealed class SpectralShadingPass : IRenderPass
     private readonly ColorMatchingFunctions _cmf;
     private readonly float _bandWidthNm;
 
+    // The per-band weight environment-map coefficient textures must be reconstructed
+    // against (see RgbSpectralUpsampling.ReferenceIlluminantPerBand's doc comment) --
+    // depends only on _cmf/scene.Range, so it's computed once here rather than per frame.
+    private readonly SpectralDistribution _environmentIlluminant;
+
     public SpectralShadingPass(
         GL gl,
         RenderTarget target,
@@ -70,6 +75,7 @@ public sealed class SpectralShadingPass : IRenderPass
 
         _cmf = cmf;
         _bandWidthNm = (float)scene.Range.BandWidthNm;
+        _environmentIlluminant = RgbSpectralUpsampling.ReferenceIlluminantPerBand(scene.Range, cmf);
     }
 
     public string Name => "SpectralShading";
@@ -106,6 +112,7 @@ public sealed class SpectralShadingPass : IRenderPass
             program.SetUniform("uYBar", _cmf.YBar);
             program.SetUniform("uZBar", _cmf.ZBar);
             program.SetUniform("uBandWidthNm", _bandWidthNm);
+            program.SetUniform("uEnvironmentIlluminant", _environmentIlluminant);
 
             program.SetUniform("uLightCount", lightCount);
             for (var i = 0; i < lightCount; i++)

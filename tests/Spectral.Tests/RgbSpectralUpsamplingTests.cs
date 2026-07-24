@@ -23,6 +23,23 @@ public class RgbSpectralUpsamplingTests
     }
 
     [Fact]
+    public void ReferenceIlluminantPerBand_WeightsWhiteReflectanceToExactlyOne()
+    {
+        var polynomial = RgbSpectralUpsampling.Fit(1.0, 1.0, 1.0, Range, Cmf, Illuminant);
+        var reflectance = polynomial.ToDistribution(Range);
+        var referenceIlluminant = RgbSpectralUpsampling.ReferenceIlluminantPerBand(Range, Cmf);
+
+        // A white environment texel, reconstructed the same way lambertian.glsl/
+        // metallic_roughness.glsl do (sigmoid * uEnvironmentIlluminant[band], summed
+        // against yBar), must land on exactly Y=1 -- matching LinearRgbToXyz's own
+        // white=1 normalization -- not Integrate(yBar) (~105), which is what a shader
+        // gets if it omits the per-band illuminant weight entirely. Every hand-tuned
+        // EnvironmentLight.Intensity constant depends on this holding.
+        var y = Cmf.Integrate(reflectance * referenceIlluminant).Y;
+        Assert.Equal(1.0, y, 2);
+    }
+
+    [Fact]
     public void Fit_White_ReproducesTheD65WhitePointChromaticity()
     {
         var polynomial = RgbSpectralUpsampling.Fit(1.0, 1.0, 1.0, Range, Cmf, Illuminant);
@@ -130,5 +147,51 @@ public class RgbSpectralUpsamplingTests
         Assert.Throws<ArgumentException>(() =>
             RgbSpectralUpsampling.Fit(0.5, 0.5, 0.5, Range, Cmf, otherIlluminant)
         );
+    }
+
+    [Fact]
+    public void FitIlluminant_HdrWhite_ReproducesD65WhitePointChromaticityAndMagnitude()
+    {
+        // Genuinely HDR -- Fit's [0,1]-clamped domain cannot represent this radiance
+        // directly, but FitIlluminant's separate Scale should let the reconstruction
+        // (sigmoid * Scale) recover it, not just its chromaticity.
+        const double radiance = 5.0;
+        var (polynomial, scale) = RgbSpectralUpsampling.FitIlluminant(
+            radiance,
+            radiance,
+            radiance,
+            Range,
+            Cmf,
+            Illuminant
+        );
+
+        Assert.True(scale > 1.0, $"expected an HDR input to produce Scale > 1, got {scale}");
+
+        var (x, y) = ReintegratedChromaticity(polynomial);
+        Assert.Equal(0.3127, x, 2);
+        Assert.Equal(0.3290, y, 2);
+
+        var reflectance = polynomial.ToDistribution(Range);
+        var normalization = (Illuminant * Cmf.YBar).Integrate();
+        var reintegratedY = Cmf.Integrate(reflectance * Illuminant).Y / normalization;
+        var reconstructedRadiance = reintegratedY * scale;
+
+        Assert.Equal(radiance, reconstructedRadiance, 2);
+    }
+
+    [Fact]
+    public void FitIlluminant_Zero_ReturnsZeroScale()
+    {
+        var (_, scale) = RgbSpectralUpsampling.FitIlluminant(0.0, 0.0, 0.0, Range, Cmf, Illuminant);
+        Assert.Equal(0.0, scale);
+    }
+
+    [Fact]
+    public void FitIlluminant_NormalizesByTwiceThePeakChannel()
+    {
+        // The normalization step is exact (only the subsequent sigmoid fit of the
+        // resulting shape is approximate) -- Scale should equal 2*max(r,g,b) exactly.
+        var (_, scale) = RgbSpectralUpsampling.FitIlluminant(0.2, 0.6, 0.1, Range, Cmf, Illuminant);
+        Assert.Equal(1.2, scale, 9);
     }
 }

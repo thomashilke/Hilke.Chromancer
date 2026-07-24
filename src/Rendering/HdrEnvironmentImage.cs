@@ -11,12 +11,15 @@ namespace Hilke.Chromancer.Rendering;
 /// <see href="https://www.nuget.org/packages/TinyEXR.NET">TinyEXR.NET</see> -- a pure managed
 /// C# port of tinyexr, no native dependency) into an in-memory <see cref="LdrImage"/> usable
 /// as an <see cref="EnvironmentLight"/> source through
-/// <see cref="EnvironmentMapAssetImporter.BuildFromImage"/> -- the same reusable seam
-/// <see cref="AtmosphereEnvironmentImage.Bake"/> already targets for its own procedural sky
-/// bake. This codebase's environment pipeline is fundamentally LDR-tonemapped-then-scaled,
-/// not true floating-point HDR (see <see cref="EnvironmentLight.Intensity"/>/
-/// <c>uEnvironmentIntensity</c>): a real photograph's much wider dynamic range is preserved
-/// only up to that same tone-mapped-8-bit representation, exactly like the procedural bake.
+/// <see cref="EnvironmentMapAssetImporter.BuildFromImage(Assets.LdrImage)"/>. Deliberately
+/// tone-maps down to 8-bit sRGB here rather than feeding the EXR's own float data through
+/// <see cref="EnvironmentMapAssetImporter.BuildFromImage(Assets.HdrImage)"/>'s genuinely-HDR
+/// path (see <see cref="Rendering.EnvironmentTextures"/>'s doc comment): unlike the
+/// procedural sky (<see cref="AtmosphereEnvironmentImage"/>), an arbitrary photograph has no
+/// physically meaningful absolute radiance scale to preserve, only relative brightness an
+/// artist tunes by eye via <see cref="EnvironmentLight.Intensity"/>/<c>uEnvironmentIntensity</c>
+/// after the fact -- the tone-mapped 8-bit representation is adequate for that and keeps
+/// this path's exposure/tonemap knobs meaningful.
 ///
 /// Downsamples in linear light before tone mapping (box filter) -- the same reason
 /// <see cref="AtmosphereEnvironmentImage"/> bakes at a small fixed resolution rather than the

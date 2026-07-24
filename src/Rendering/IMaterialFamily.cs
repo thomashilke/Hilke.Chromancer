@@ -26,7 +26,8 @@ namespace Hilke.Chromancer.Rendering;
 /// accumulates), <c>uCameraPositionWorld</c> (the world-space eye position, needed by
 /// any family whose BRDF depends on view direction), and the image-based-lighting globals
 /// <c>uEnvironmentIrradiance</c>/<c>uEnvironmentRadiance</c>/<c>uHasEnvironment</c>/
-/// <c>uEnvironmentIntensity</c>/<c>uEnvironmentMaxLod</c> (<see cref="Scene.Environment"/>,
+/// <c>uEnvironmentIntensity</c>/<c>uEnvironmentMaxLod</c>/<c>uEnvironmentIlluminant</c>
+/// (<see cref="Scene.Environment"/>,
 /// always uploaded — <c>uHasEnvironment</c> is 0 when <see cref="Scene.Environment"/> is
 /// null, so a shader that doesn't declare the rest is unaffected; <c>GetUniformLocation</c>
 /// returning -1 for an undeclared name makes uploading them unconditionally safe). See

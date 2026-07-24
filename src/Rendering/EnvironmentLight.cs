@@ -61,7 +61,7 @@ public sealed class EnvironmentLight : IDisposable
 
     /// <summary>Wraps an already-baked <paramref name="textures"/> -- e.g.
     /// <see cref="AtmosphereEnvironmentImage.Bake"/> fed through
-    /// <see cref="EnvironmentMapAssetImporter.BuildFromImage"/> -- with no hot-reload
+    /// <see cref="EnvironmentMapAssetImporter.BuildFromImage(Assets.HdrImage)"/> -- with no hot-reload
     /// watcher, since a procedural bake has no on-disk file to watch.</summary>
     public EnvironmentLight(EnvironmentTextures textures, double intensity = 1.0)
     {

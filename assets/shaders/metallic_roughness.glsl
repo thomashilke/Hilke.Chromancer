@@ -64,15 +64,25 @@ uniform float uGgxEavgTable[GGX_ESS_TABLE_SAMPLES];
 
 // Image-based ambient lighting -- see lambertian.glsl's matching block for the shared
 // sigmoidPolynomial/directionToEquirectangularUv helpers (duplicated per-shader, same as
-// ggxD/ggxG1 already are).
+// ggxD/ggxG1 already are). Both env textures hold baked-in radiance directly (unlike
+// uBaseColor, which is multiplied by the *real* uIlluminant above) -- reconstructing them
+// needs uEnvironmentIlluminant (see lambertian.glsl's matching uniform doc comment and
+// Spectral.RgbSpectralUpsampling.ReferenceIlluminantPerBand) or the reconstructed hue
+// drifts from the original color (worst for saturated colors, e.g. a clear sky's blue
+// reading green).
 uniform sampler2D uEnvironmentIrradiance; // diffuse term, sampled by the surface normal
 uniform sampler2D uEnvironmentRadiance;   // specular term, sampled by the mirror-reflection
                                            // vector at a roughness-selected mip level (see
                                            // Rendering.EnvironmentMapAssetImporter's
-                                           // GGX-prefiltered mip chain)
+                                           // GGX-prefiltered mip chain). Both are RGBA:
+                                           // RGB holds Jakob-Hanika (C0,C1,C2), alpha holds
+                                           // a linear scale (1.0 for ordinary LDR-sourced
+                                           // environments; see Rendering.EnvironmentTextures'
+                                           // doc comment for the genuinely-HDR case).
 uniform bool uHasEnvironment;
 uniform float uEnvironmentIntensity;
 uniform float uEnvironmentMaxLod; // Rendering.EnvironmentLight.MaxLod
+uniform float uEnvironmentIlluminant[BAND_COUNT];
 
 const float PI = 3.14159265358979323846;
 const float DIELECTRIC_F0 = 0.04;
@@ -224,12 +234,12 @@ void main() {
 
     if (uHasEnvironment) {
         vec3 r = reflect(-wo, n);
-        vec3 specCoeffs = textureLod(
+        vec4 specCoeffs = textureLod(
             uEnvironmentRadiance,
             directionToEquirectangularUv(r),
             uRoughness * uEnvironmentMaxLod
-        ).rgb;
-        vec3 diffCoeffs = texture(uEnvironmentIrradiance, directionToEquirectangularUv(n)).rgb;
+        );
+        vec4 diffCoeffs = texture(uEnvironmentIrradiance, directionToEquirectangularUv(n));
         float schlickEnv = pow(1.0 - cosThetaO, 5.0);
 
         for (int band = 0; band < BAND_COUNT; ++band) {
@@ -238,8 +248,8 @@ void main() {
             float f0 = mix(DIELECTRIC_F0, baseColor, uMetallic);
             float fresnelEnv = f0 + (1.0 - f0) * schlickEnv;
 
-            float specRadiance = sigmoidPolynomial(specCoeffs, bandX) * uEnvironmentIntensity * fresnelEnv;
-            float diffIrradiance = sigmoidPolynomial(diffCoeffs, bandX) * uEnvironmentIntensity;
+            float specRadiance = sigmoidPolynomial(specCoeffs.rgb, bandX) * specCoeffs.a * uEnvironmentIlluminant[band] * uEnvironmentIntensity * fresnelEnv;
+            float diffIrradiance = sigmoidPolynomial(diffCoeffs.rgb, bandX) * diffCoeffs.a * uEnvironmentIlluminant[band] * uEnvironmentIntensity;
             float diffRadiance = diffIrradiance * (1.0 - fresnelEnv) * (1.0 - uMetallic) * baseColor / PI;
 
             float radiance = specRadiance + diffRadiance;

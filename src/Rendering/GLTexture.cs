@@ -183,7 +183,7 @@ public sealed class GLTexture : IDisposable
     /// <summary>Synchronously reads back every texel of level 0 as float32, layer-major
     /// (<see cref="Width"/>*<see cref="Height"/> floats per layer, then the next layer) --
     /// e.g. <see cref="AtmosphereEnvironmentImage"/> reading a GPU-baked sky-radiance
-    /// texture back for its CPU-side CIE XYZ + tone-mapped LDR bake. A GPU-CPU sync stall,
+    /// texture back for its CPU-side CIE XYZ + linear-sRGB HDR bake. A GPU-CPU sync stall,
     /// but a one-time startup readback of a texture this size (unlike
     /// <see cref="ReadRedTexel"/>'s per-frame single-texel readback).</summary>
     public unsafe float[] ReadPixelsR32F(int layers)

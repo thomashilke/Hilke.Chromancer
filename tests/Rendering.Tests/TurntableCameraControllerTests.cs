@@ -102,8 +102,8 @@ public class TurntableCameraControllerTests
         var mouse = new FakeMouse(deviceId: 1, position: new Vector2(0f, 0f));
 
         controller.OnMouseDown(mouse, MouseButton.Left);
-        // Dragging up (negative Y delta) raises elevation; push it far past the 1.0 rad cap.
-        controller.OnMouseMove(mouse, new Vector2(0f, -100000f));
+        // Dragging down (positive Y delta) raises elevation; push it far past the 1.0 rad cap.
+        controller.OnMouseMove(mouse, new Vector2(0f, 100000f));
 
         Assert.Equal(1.0, controller.ElevationRadians, 9);
     }
@@ -124,14 +124,14 @@ public class TurntableCameraControllerTests
     }
 
     [Fact]
-    public void MiddleDrag_PansTargetAndCamera_PreservesDistanceAndAngles()
+    public void RightDrag_PansTargetAndCamera_PreservesDistanceAndAngles()
     {
         var camera = NewCamera();
         var controller = new TurntableCameraController(camera, distanceWorld: 3f);
         var mouse = new FakeMouse(deviceId: 1, position: new Vector2(0f, 0f));
         var targetBefore = controller.Target;
 
-        controller.OnMouseDown(mouse, MouseButton.Middle);
+        controller.OnMouseDown(mouse, MouseButton.Right);
         controller.OnMouseMove(mouse, new Vector2(40f, 20f));
 
         Assert.NotEqual(targetBefore, controller.Target);
@@ -143,7 +143,7 @@ public class TurntableCameraControllerTests
     }
 
     [Fact]
-    public void MiddleDrag_DefaultOrientation_RightDragMovesTargetInNegativeXWorld()
+    public void RightDrag_DefaultOrientation_RightDragMovesTargetInNegativeXWorld()
     {
         // At the default identity-rotation orbit (azimuth=elevation=0), camera-right is
         // world +X and camera-up is world +Y, so a pure rightward screen drag should move
@@ -152,7 +152,7 @@ public class TurntableCameraControllerTests
         var controller = new TurntableCameraController(camera, distanceWorld: 3f);
         var mouse = new FakeMouse(deviceId: 1, position: new Vector2(0f, 0f));
 
-        controller.OnMouseDown(mouse, MouseButton.Middle);
+        controller.OnMouseDown(mouse, MouseButton.Right);
         controller.OnMouseMove(mouse, new Vector2(40f, 0f));
 
         Assert.True(controller.Target.X < 0f);

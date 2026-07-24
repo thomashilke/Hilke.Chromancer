@@ -174,6 +174,79 @@ public static class RgbSpectralUpsampling
         return new SigmoidPolynomial(c0, c1, c2);
     }
 
+    /// <summary>
+    /// Fits a <see cref="SigmoidPolynomial"/> for an unbounded, non-negative linear-light
+    /// illuminant/radiance triple (<paramref name="r"/>, <paramref name="g"/>,
+    /// <paramref name="b"/> &gt;= 0, NOT clamped to [0,1]) -- e.g. a sky's per-texel
+    /// radiance, which spans orders of magnitude <see cref="Fit"/>'s reflectance-only
+    /// [0,1] domain cannot represent (a near-sun glow vs. the deep zenith blue). Follows
+    /// Jakob &amp; Hanika's own "illuminant" spectrum variant (mirrored by PBRT's
+    /// <c>RGBIlluminantSpectrum</c>): normalizes by <c>2*max(r,g,b)</c> -- into
+    /// <see cref="Fit"/>'s domain with headroom short of the sigmoid's asymptote -- fits
+    /// the spectral *shape* there via the exact same reflectance solver, and returns that
+    /// normalization as a separate linear <c>Scale</c> the caller multiplies the
+    /// reconstructed spectrum by. The coefficients alone stay bounded and
+    /// well-conditioned; <c>Scale</c> carries the genuine dynamic range.
+    /// </summary>
+    public static (SigmoidPolynomial Polynomial, double Scale) FitIlluminant(
+        double r,
+        double g,
+        double b,
+        SpectralRange range,
+        ColorMatchingFunctions cmf,
+        SpectralDistribution illuminant
+    )
+    {
+        r = Math.Max(r, 0.0);
+        g = Math.Max(g, 0.0);
+        b = Math.Max(b, 0.0);
+
+        var peak = Math.Max(r, Math.Max(g, b));
+        if (peak <= 0.0)
+            return (Fit(0.0, 0.0, 0.0, range, cmf, illuminant), 0.0);
+
+        var scale = 2.0 * peak;
+        var polynomial = Fit(r / scale, g / scale, b / scale, range, cmf, illuminant);
+        return (polynomial, scale);
+    }
+
+    /// <summary>
+    /// The per-band weight a shader must multiply a <see cref="Fit"/>/<see cref="FitIlluminant"/>
+    /// coefficient texture's <see cref="SigmoidPolynomial"/> by, before summing against the CIE
+    /// color-matching functions, to reproduce the original RGB color: <c>D65(lambda) /
+    /// normalization</c>, exactly matching <see cref="Residual"/>'s own target-Y normalization
+    /// convention. Only needed for spectra evaluated *directly* as final radiance with no
+    /// further illuminant multiply downstream -- e.g. every environment-map coefficient
+    /// texture (<c>uEnvironmentIrradiance</c>/<c>uEnvironmentRadiance</c> in
+    /// <c>lambertian.glsl</c>/<c>metallic_roughness.glsl</c>), which represents baked-in
+    /// radiance itself, not a reflectance later multiplied by a real scene illuminant (unlike
+    /// e.g. <c>uBaseColor</c>, a material reflectance that IS multiplied by
+    /// <c>uIlluminant</c> in the direct-light loop, so it can skip this weight). Omitting it
+    /// does not change overall brightness (that's a single missing scalar) but shifts hue,
+    /// worst for saturated colors (e.g. a clear sky's blue reads as green) since D65's
+    /// spectral shape is far from flat.
+    /// </summary>
+    public static SpectralDistribution ReferenceIlluminantPerBand(
+        SpectralRange range,
+        ColorMatchingFunctions cmf
+    )
+    {
+        if (cmf.Range != range)
+            throw new ArgumentException(
+                "Color-matching functions must share the target SpectralRange.",
+                nameof(cmf)
+            );
+
+        var illuminant = StandardIlluminants.D65(range);
+        var normalization = (illuminant * cmf.YBar).Integrate();
+
+        Span<double> samples = stackalloc double[range.SampleCount];
+        for (var i = 0; i < samples.Length; i++)
+            samples[i] = illuminant[i] / normalization;
+
+        return new SpectralDistribution(range, samples);
+    }
+
     private static CieXyz LinearRgbToXyz(double r, double g, double b) =>
         new(
             LinearSrgbToXyzMatrix[0, 0] * r

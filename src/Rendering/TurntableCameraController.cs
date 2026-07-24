@@ -9,7 +9,7 @@ namespace Hilke.Chromancer.Rendering;
 /// Classic "turntable" orbit camera: drives a <see cref="Camera"/>'s <see
 /// cref="Rendering.Transform"/> from mouse input alone, the same three gestures every DCC
 /// viewport (Blender/Maya/etc.) uses -- <see cref="MouseButton.Left"/>-drag orbits around
-/// <see cref="Target"/>, <see cref="MouseButton.Middle"/>-drag pans <see cref="Target"/> in
+/// <see cref="Target"/>, <see cref="MouseButton.Right"/>-drag pans <see cref="Target"/> in
 /// the view plane, and the scroll wheel dollies <see cref="DistanceWorld"/> in/out.
 ///
 /// Purely event-driven (matches the repo's "no DI, plain data + events" convention -- see
@@ -135,7 +135,7 @@ public sealed class TurntableCameraController
 
     /// <summary>Subscribe directly to an <see cref="IMouse"/>'s <c>MouseDown</c> event.
     /// Anchors this device's drag origin at <see cref="IMouse.Position"/> and, for <see
-    /// cref="MouseButton.Left"/>/<see cref="MouseButton.Middle"/>, arms orbit/pan for the
+    /// cref="MouseButton.Left"/>/<see cref="MouseButton.Right"/>, arms orbit/pan for the
     /// matching <see cref="OnMouseMove"/> calls that follow.</summary>
     public void OnMouseDown(IMouse mouse, MouseButton button)
     {
@@ -183,8 +183,8 @@ public sealed class TurntableCameraController
             // atan2(direction.X, direction.Z), so a smaller azimuth swings the camera
             // toward +Z) -- matches every turntable DCC's "drag right, orbit right" feel.
             AzimuthRadians -= delta.X * OrbitRadiansPerPixel;
-            // Screen Y grows downward; dragging down tips the view down, i.e. lowers
-            // elevation.
+            // Screen Y grows downward; dragging down raises elevation (the camera orbits
+            // upward, looking down at the scene more), dragging up lowers it.
             ElevationRadians = Math.Clamp(
                 ElevationRadians + delta.Y * OrbitRadiansPerPixel,
                 MinElevationRadians,

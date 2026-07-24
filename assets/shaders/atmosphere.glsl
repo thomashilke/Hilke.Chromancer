@@ -82,7 +82,7 @@ void main() {
     vec2 uv = directionToSkyUv(direction);
 
     bool onSunDisk = uLightCount > 0
-        && dot(direction, normalize(uLightDirectionWorld[0])) > cos(SUN_ANGULAR_RADIUS_RAD);
+        && dot(direction, normalize(uLightDirectionWorld[0])) > cos(2 * SUN_ANGULAR_RADIUS_RAD);
     float sunSolidAngle = 3.14159265358979323846 * SUN_ANGULAR_RADIUS_RAD * SUN_ANGULAR_RADIUS_RAD;
 
     float x = 0.0;
@@ -91,7 +91,14 @@ void main() {
     for (int band = 0; band < BAND_COUNT; ++band) {
         float radiance = texture(uSkyRadiance, vec3(uv, float(band))).r;
         if (onSunDisk) {
-            radiance += uIlluminant[0][band] / sunSolidAngle;
+          float width = 0.1;
+
+          float falloff =
+            smoothstep(cos((1.0 - width) * SUN_ANGULAR_RADIUS_RAD),
+                       cos((1.0 + width) * SUN_ANGULAR_RADIUS_RAD),
+                       dot(direction, normalize(uLightDirectionWorld[0])));
+          
+          radiance += uIlluminant[0][band] / sunSolidAngle * (1.0 - falloff);
         }
         x += radiance * uXBar[band];
         y += radiance * uYBar[band];

@@ -284,12 +284,16 @@ public class Program
         _environmentMapImporter = new EnvironmentMapAssetImporter(gl, range);
         _environmentLight = new EnvironmentLight(
             _environmentMapImporter.BuildFromImage(_whiteImage),
-            // Kept low (App/Program.cs's atmosphere ambient uses 0.08, same reasoning):
-            // at 1.0 the flat-white ambient IBL alone pushes every sphere pixel deep into
-            // ACES's highlight rolloff, crushing the punctual furnace light's
-            // roughness/multi-scatter-compensation-driven brightness differences to
-            // invisible (confirmed by an identical-pixel screenshot diff at intensity 1.0).
-            intensity: 0.1
+            // Kept at a moderate scale (same reasoning as App/Program.cs's atmosphere
+            // ambient): at higher scales the flat-white ambient IBL alone pushes every
+            // sphere pixel deep into ACES's highlight rolloff, crushing the punctual
+            // furnace light's roughness/multi-scatter-compensation-driven brightness
+            // differences to invisible (confirmed by an identical-pixel screenshot diff at
+            // intensity 1.0 pre-illuminant-weighting -- see RgbSpectralUpsampling
+            // .ReferenceIlluminantPerBand's doc comment: reconstructing an environment
+            // texel now divides by ~105x more than the old unweighted reconstruction did,
+            // so this constant is rescaled by that same factor from its old 0.1).
+            intensity: 10.5
         );
         scene.Environment = _environmentLight;
 

@@ -20,12 +20,12 @@ namespace Hilke.Chromancer.Rendering;
 ///  - Direct light: <see cref="ClearSkyAtmosphere.DirectSunIrradiance"/>, a single bilinear
 ///    transmittance-LUT lookup -- also sub-millisecond, safe every call.
 ///  - Ambient IBL: <see cref="AtmosphereEnvironmentImage.Bake"/>'s GPU dispatch + CPU
-///    readback, then <see cref="EnvironmentMapAssetImporter.BuildFromImage"/>'s CPU-side
-///    Jakob-Hanika spectral upsample, GGX-prefiltered mip chain, and diffuse-irradiance
-///    convolution -- measured 100-700ms for a 64x32 bake depending on source-image color
-///    variety, far too slow to run every frame without stalling the render thread. Marked
-///    dirty by <see cref="SetSunDirection"/>; actually rebaked by <see cref="Update"/> at
-///    most once per <see cref="AmbientRebakeInterval"/>.
+///    readback, then <see cref="EnvironmentMapAssetImporter.BuildFromImage(Assets.HdrImage)"/>'s
+///    CPU-side Jakob-Hanika-illuminant spectral upsample, GGX-prefiltered mip chain, and
+///    diffuse-irradiance convolution -- measured 100-700ms for a 64x32 bake depending on
+///    source-image color variety, far too slow to run every frame without stalling the
+///    render thread. Marked dirty by <see cref="SetSunDirection"/>; actually rebaked by
+///    <see cref="Update"/> at most once per <see cref="AmbientRebakeInterval"/>.
 /// </summary>
 public sealed class AtmosphereSunController
 {
@@ -40,8 +40,6 @@ public sealed class AtmosphereSunController
     private readonly DirectionalLight _directionalLight;
     private readonly SpectralRange _range;
     private readonly ColorMatchingFunctions _cmf;
-    private readonly double _exposure;
-    private readonly ToneMapOperator _toneMapper;
     private readonly double _observerHeightM;
     private readonly TimeSpan _ambientRebakeInterval;
 
@@ -66,8 +64,6 @@ public sealed class AtmosphereSunController
         DirectionalLight directionalLight,
         SpectralRange range,
         ColorMatchingFunctions cmf,
-        double exposure,
-        ToneMapOperator toneMapper,
         double observerHeightM,
         Vector3 initialSunDirectionWorld,
         TimeSpan? ambientRebakeInterval = null
@@ -95,8 +91,6 @@ public sealed class AtmosphereSunController
         _directionalLight = directionalLight;
         _range = range;
         _cmf = cmf;
-        _exposure = exposure;
-        _toneMapper = toneMapper;
         _observerHeightM = observerHeightM;
         _ambientRebakeInterval = ambientRebakeInterval ?? DefaultAmbientRebakeInterval;
 
@@ -142,9 +136,7 @@ public sealed class AtmosphereSunController
             _range,
             SunDirectionWorld,
             _observerHeightM,
-            _cmf,
-            _exposure,
-            _toneMapper
+            _cmf
         );
         _environmentLight.ReplaceTextures(_environmentImporter.BuildFromImage(image));
 

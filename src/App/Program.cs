@@ -184,7 +184,7 @@ public class Program
             outputMin: -0.5,
             outputMax: 0.5
         );
-        var autoExposure = new AutoExposure(autoExposurePid, targetLuminance: 0.18);
+        var autoExposure = new AutoExposure(autoExposurePid, targetLuminance: 0.18 * 1.5);
 
         // The camera used to sit at a fixed distance under an arbitrary fixed 45° FOV
         // (pre camera-lens-FOV refactor); FieldOfViewYRadians is now derived from the lens
@@ -206,7 +206,7 @@ public class Program
         sceneCamera.Lens = sceneCamera.Lens.WithDepthOfField(
             new DepthOfField(focusDistanceMm: sceneCamera.WorldUnitsToMillimeters(cameraDistance))
         );
-        // Turntable camera controller: left-drag orbits, middle-drag pans, scroll zooms
+        // Turntable camera controller: left-drag orbits, right-drag pans, scroll zooms
         // (see TurntableCameraController's doc comment) -- replaces what used to be a
         // fixed Transform.Position assignment; distance/azimuth/elevation below match that
         // old fixed placement exactly (origin-facing camera on +Z), so the first frame is
@@ -258,7 +258,7 @@ public class Program
                     new MetallicRoughnessMaterial.Parameters(
                         goldReflectance,
                         Metallic: 1.0,
-                        Roughness: 0.0
+                        Roughness: 0.2
                     )
                 )
             )
@@ -274,7 +274,7 @@ public class Program
                 new MetallicRoughnessMaterial.Parameters(
                     goldReflectance,
                     Metallic: 1.0,
-                    Roughness: 0.0
+                    Roughness: 0.2
                 )
             )
         );
@@ -288,22 +288,33 @@ public class Program
             range,
             sunDirectionWorld,
             observerHeightM,
-            cmf,
-            exposure,
-            lens.ToneMapper
+            cmf
         );
         var environmentMapImporter = new EnvironmentMapAssetImporter(gl, range);
         var atmosphereEnvironmentTextures = environmentMapImporter.BuildFromImage(
             atmosphereEnvironmentImage
         );
-        // Empirically tuned (same spirit as the old studio_env.png's intensity: 6.0):
-        // the baked LdrImage was already exposure/tonemap-normalized against the SAME
-        // peak-direct-light reference as the rest of the scene, so its [0,1] pixels read
-        // "bright" -- unlike an arbitrary photograph, intensity: 1.0 here reliably blows
-        // every surface's ambient term out to solid white. 0.08 keeps the sun-shadowed
-        // side of a sphere (which receives ambient only) at a visible mid-tone instead of
-        // clipping to white.
-        _environmentLight = new EnvironmentLight(atmosphereEnvironmentTextures, intensity: 0.08);
+        // Genuine, un-exposed physical radiance (see AtmosphereEnvironmentImage's doc
+        // comment) -- unlike the old tonemapped-then-refit bake, ambient sky/mirror
+        // reflections now carry the sky's actual dynamic range, which the auto-exposure
+        // pass's log-average metering is highly sensitive to: raw ambient light reaches
+        // every visible surface (unlike a single directional light, which leaves most of a
+        // convex object's surface at literal zero), so even a physically modest ambient
+        // term pulls the metered geometric mean up by an order of magnitude once it stops
+        // being zero almost everywhere -- and the mirror-finish gold sphere/tool
+        // (Metallic: 1.0, Roughness: 0.0) have no OTHER light source at all (a metal's
+        // diffuse term is zero), so intensity can't simply be driven to near-zero to tame
+        // that metering sensitivity either, or they read as flat black. Empirically tuned
+        // (same spirit as the old studio_env.png's intensity: 6.0, and this constant's own
+        // predecessors 0.08 then 0.01, back before RgbSpectralUpsampling
+        // .ReferenceIlluminantPerBand existed -- reconstructing an environment texel now
+        // divides by ~105x more than that unweighted reconstruction did, so this constant
+        // is rescaled by that same factor from 0.01) against this scene/exposure pair to
+        // land between those two failure modes: the sky and the sun-shadowed side of the
+        // Lambertian sphere stay visible instead of crushing to black under auto-exposure,
+        // and the metallic sphere/tool still show real reflected color instead of going
+        // black themselves.
+        _environmentLight = new EnvironmentLight(atmosphereEnvironmentTextures, intensity: 1.05);
         scene.Environment = _environmentLight;
 
         // A large sphere enclosing the whole scene (camera stays well inside it, radius
@@ -350,8 +361,6 @@ public class Program
             sunLight,
             range,
             cmf,
-            exposure,
-            lens.ToneMapper,
             observerHeightM,
             sunDirectionWorld
         );
