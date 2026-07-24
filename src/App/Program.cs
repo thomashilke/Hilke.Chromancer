@@ -113,7 +113,7 @@ public class Program
         // illuminant that actually lights the scene, not the unrelated D65 reference
         // (kept for goldReflectance's spectral-upsampling fit below, a colorimetric
         // convention unrelated to actual scene lighting).
-        const double observerHeightM = 2.0; // fixed human-scale altitude; a skybox, no parallax
+        const double observerHeightM = 400.0; // approx Biel altitude
         var sunDirectionWorld = Vector3.Normalize(new Vector3(0.4f, 0.6f, 1f));
         // Elevation/azimuth mirror sunDirectionWorld exactly (AtmosphereSunController.
         // DirectionFromElevationAzimuth is Vector3-Normalize(0.4,0.6,1)'s exact inverse), so
