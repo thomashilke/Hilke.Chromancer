@@ -257,4 +257,162 @@ public class SpectralMetallicRoughnessShadingTests
         Assert.Equal(expected.Y, xyz.Y, 9);
         Assert.Equal(expected.Z, xyz.Z, 9);
     }
+
+    [Fact]
+    public void Shade_WithBeckmannDistribution_MatchesManualComposition()
+    {
+        // Same "manual D*G*F composition" pattern as
+        // Shade_AtNormalIncidenceRetroreflection_MatchesManualDGFComposition, but for the
+        // Beckmann distribution instead of the default GGX -- confirms the distribution
+        // parameter actually threads through to D/G rather than being ignored.
+        const double roughness = 0.4;
+        const double metallic = 1.0;
+        var cmf = CieObserver.Resample(Range);
+        var illuminant = StandardIlluminants.D65(Range);
+        var baseColor = SpectralDistribution.Constant(Range, 0.8);
+        var n = Vector3.UnitY;
+
+        var xyz = SpectralMetallicRoughnessShading.Shade(
+            illuminant,
+            baseColor,
+            metallic,
+            roughness,
+            n,
+            n,
+            n,
+            cmf,
+            distribution: MicrofacetDistributionType.Beckmann
+        );
+
+        var alpha = roughness * roughness;
+        var d = MicrofacetDistribution.D(MicrofacetDistributionType.Beckmann, 1.0, alpha);
+        var g = MicrofacetDistribution.G(MicrofacetDistributionType.Beckmann, 1.0, 1.0, alpha);
+
+        var samples = new double[Range.SampleCount];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var bandF0 = 0.04 + (baseColor[i] - 0.04) * metallic;
+            var diffuse = (1.0 - bandF0) * (1.0 - metallic) * baseColor[i] / System.Math.PI;
+            var specular = bandF0 * d * g / 4.0;
+            samples[i] = illuminant[i] * (diffuse + specular);
+        }
+        var expected = cmf.Integrate(new SpectralDistribution(Range, samples));
+
+        Assert.Equal(expected.X, xyz.X, 9);
+        Assert.Equal(expected.Y, xyz.Y, 9);
+        Assert.Equal(expected.Z, xyz.Z, 9);
+    }
+
+    [Fact]
+    public void Shade_WithLambertianFacets_MatchesOrenNayarGeometricFactorComposition()
+    {
+        const double roughness = 0.6;
+        var cmf = CieObserver.Resample(Range);
+        var illuminant = StandardIlluminants.D65(Range);
+        var baseColor = SpectralDistribution.Constant(Range, 0.8);
+        var n = Vector3.UnitY;
+        var wi = Vector3.Normalize(new Vector3(0.3f, 1f, 0.1f));
+        var wo = Vector3.Normalize(new Vector3(-0.2f, 1f, 0.4f));
+        var cosThetaI = Vector3.Dot(wi, n);
+        var cosThetaO = Vector3.Dot(wo, n);
+
+        var xyz = SpectralMetallicRoughnessShading.Shade(
+            illuminant,
+            baseColor,
+            metallic: 0.0,
+            roughness,
+            lightDirection: wi,
+            viewDirection: wo,
+            normal: n,
+            cmf,
+            facets: MicrofacetReflectanceType.Lambertian
+        );
+
+        var geometricFactor = OrenNayarDistribution.GeometricFactor(
+            wi,
+            wo,
+            n,
+            cosThetaI,
+            cosThetaO,
+            roughness
+        );
+        var samples = new double[Range.SampleCount];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var diffuse = baseColor[i] * geometricFactor / System.Math.PI;
+            samples[i] = illuminant[i] * diffuse * cosThetaI;
+        }
+        var expected = cmf.Integrate(new SpectralDistribution(Range, samples));
+
+        Assert.Equal(expected.X, xyz.X, 9);
+        Assert.Equal(expected.Y, xyz.Y, 9);
+        Assert.Equal(expected.Z, xyz.Z, 9);
+    }
+
+    [Fact]
+    public void Shade_WithLambertianFacets_AtZeroRoughness_MatchesSpectralLambertianShading()
+    {
+        var cmf = CieObserver.Resample(Range);
+        var illuminant = StandardIlluminants.D65(Range);
+        var baseColor = SpectralDistribution.Constant(Range, 0.8);
+        var n = Vector3.UnitY;
+        var wi = Vector3.Normalize(new Vector3(0.3f, 1f, 0.1f));
+        var wo = Vector3.Normalize(new Vector3(-0.2f, 1f, 0.4f));
+        var cosThetaI = Vector3.Dot(wi, n);
+
+        var xyz = SpectralMetallicRoughnessShading.Shade(
+            illuminant,
+            baseColor,
+            metallic: 0.0,
+            roughness: 0.0,
+            lightDirection: wi,
+            viewDirection: wo,
+            normal: n,
+            cmf,
+            facets: MicrofacetReflectanceType.Lambertian
+        );
+        var expected = SpectralLambertianShading.Shade(illuminant, baseColor, cosThetaI, cmf);
+
+        Assert.Equal(expected.X, xyz.X, 9);
+        Assert.Equal(expected.Y, xyz.Y, 9);
+        Assert.Equal(expected.Z, xyz.Z, 9);
+    }
+
+    [Fact]
+    public void Shade_WithLambertianFacets_IgnoresMetallicAndMultiScatterCompensation()
+    {
+        var cmf = CieObserver.Resample(Range);
+        var illuminant = StandardIlluminants.D65(Range);
+        var baseColor = SpectralDistribution.Constant(Range, 0.8);
+        var n = Vector3.UnitY;
+        var wi = Vector3.Normalize(new Vector3(0.3f, 1f, 0.1f));
+        var wo = Vector3.Normalize(new Vector3(-0.2f, 1f, 0.4f));
+
+        var dielectric = SpectralMetallicRoughnessShading.Shade(
+            illuminant,
+            baseColor,
+            metallic: 0.0,
+            roughness: 0.6,
+            lightDirection: wi,
+            viewDirection: wo,
+            normal: n,
+            cmf,
+            multiScatterCompensation: false,
+            facets: MicrofacetReflectanceType.Lambertian
+        );
+        var metallicCompensated = SpectralMetallicRoughnessShading.Shade(
+            illuminant,
+            baseColor,
+            metallic: 1.0,
+            roughness: 0.6,
+            lightDirection: wi,
+            viewDirection: wo,
+            normal: n,
+            cmf,
+            multiScatterCompensation: true,
+            facets: MicrofacetReflectanceType.Lambertian
+        );
+
+        Assert.Equal(dielectric, metallicCompensated);
+    }
 }

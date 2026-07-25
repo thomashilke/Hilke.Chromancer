@@ -52,6 +52,8 @@ uniform float uBaseColor[BAND_COUNT]; // per-band diffuse albedo (dielectric) / 
 uniform float uMetallic; // 0 = dielectric, 1 = metal
 uniform float uRoughness; // perceptual roughness, [0, 1]; alpha = roughness^2
 uniform bool uMultiScatterCompensation; // Kulla & Conty 2017 energy-compensation toggle, off by default
+uniform bool uBeckmannDistribution; // false = GGX (default), true = Beckmann -- mirror-facet path only
+uniform bool uLambertianFacets; // false = Cook-Torrance/specular facets (default), true = Oren-Nayar/Lambertian facets
 
 // Must match Materials.MicrofacetDistribution.GgxEssTableSamples -- the GGX multi-scatter
 // energy-compensation table (see ggxEss/ggxEavg below), uploaded once per draw call by
@@ -109,6 +111,59 @@ float ggxG1(float cosThetaV, float alpha) {
     return 2.0 / (1.0 + sqrt(1.0 + alpha * alpha * tan2ThetaV));
 }
 
+// Beckmann normal distribution function -- mirrors Materials.MicrofacetDistribution.D's
+// MicrofacetDistributionType.Beckmann branch.
+float beckmannD(float cosThetaM, float alpha) {
+    if (cosThetaM <= 0.0) return 0.0;
+    float alpha2 = alpha * alpha;
+    float cos2 = cosThetaM * cosThetaM;
+    float tan2ThetaM = (1.0 - cos2) / cos2;
+    return exp(-tan2ThetaM / alpha2) / (PI * alpha2 * cos2 * cos2);
+}
+
+// Smith monodirectional Beckmann masking/shadowing G1 (Walter et al. 2007 eq. 27
+// rational approximation) -- mirrors Materials.MicrofacetDistribution.BeckmannG1 exactly.
+float beckmannG1(float cosThetaV, float alpha) {
+    if (cosThetaV <= 0.0) return 0.0;
+    float tan2ThetaV = (1.0 - cosThetaV * cosThetaV) / (cosThetaV * cosThetaV);
+    if (tan2ThetaV <= 0.0) return 1.0;
+    float a = 1.0 / (alpha * sqrt(tan2ThetaV));
+    if (a >= 1.6) return 1.0;
+    float a2 = a * a;
+    return (3.535 * a + 2.181 * a2) / (1.0 + 2.276 * a + 2.577 * a2);
+}
+
+// Oren-Nayar (1994) qualitative rough-diffuse geometric factor -- mirrors
+// Materials.OrenNayarDistribution.GeometricFactor exactly (sigma = roughness * PI/2).
+float orenNayarGeometricFactor(vec3 wi, vec3 wo, vec3 n, float cosThetaI, float cosThetaO, float roughness) {
+    float sigma = roughness * (PI * 0.5);
+    float sigma2 = sigma * sigma;
+    float a = 1.0 - 0.5 * sigma2 / (sigma2 + 0.33);
+    float b = 0.45 * sigma2 / (sigma2 + 0.09);
+
+    float sinThetaI = sqrt(max(0.0, 1.0 - cosThetaI * cosThetaI));
+    float sinThetaO = sqrt(max(0.0, 1.0 - cosThetaO * cosThetaO));
+
+    float sinAlpha, tanBeta;
+    if (cosThetaI >= cosThetaO) {
+        sinAlpha = sinThetaO;
+        tanBeta = sinThetaI / cosThetaI;
+    } else {
+        sinAlpha = sinThetaI;
+        tanBeta = sinThetaO / cosThetaO;
+    }
+
+    vec3 wiPerp = wi - n * cosThetaI;
+    vec3 woPerp = wo - n * cosThetaO;
+    float lenWiPerp = length(wiPerp);
+    float lenWoPerp = length(woPerp);
+    float cosPhiDiff = (lenWiPerp > 1e-6 && lenWoPerp > 1e-6)
+        ? dot(wiPerp, woPerp) / (lenWiPerp * lenWoPerp)
+        : 0.0;
+
+    return a + b * max(0.0, cosPhiDiff) * sinAlpha * tanBeta;
+}
+
 // Bilinear lookup into uGgxEssTable -- mirrors Materials.MicrofacetDistribution.Ess (same
 // table, uploaded once by Rendering.MetallicRoughnessMaterial.BindParameters).
 float ggxEss(float cosThetaV, float alpha) {
@@ -151,12 +206,15 @@ vec2 directionToEquirectangularUv(vec3 d) {
     return vec2(u, v);
 }
 
-// Same per-band formula as Rendering.SpectralMetallicRoughnessShading.Shade: outgoing
+// Same per-band formula as Rendering.SpectralMetallicRoughnessShading.Shade: for
+// uLambertianFacets == false (Cook-Torrance/specular, default), outgoing
 // radiance(lambda) = illuminant(lambda) * (diffuse(lambda) + specular(lambda)) * cosThetaI,
 // diffuse = (1 - F) * (1 - metallic) * baseColor / pi, specular = F * D * G / (4 cosI cosO),
-// F = Schlick(mix(0.04, baseColor, metallic), cosThetaIH) -- rectangular-quadrature
-// integrated against the CIE 1931 color-matching functions -> XYZ, summed over every light
-// then every band, same pattern as lambertian.glsl one level up.
+// F = Schlick(mix(0.04, baseColor, metallic), cosThetaIH); for uLambertianFacets == true
+// (Oren-Nayar), radiance(lambda) = illuminant(lambda) * baseColor(lambda) *
+// orenNayarGeometricFactor / pi * cosThetaI -- no Fresnel/metallic/specular terms at all.
+// Both rectangular-quadrature integrated against the CIE 1931 color-matching functions ->
+// XYZ, summed over every light then every band, same pattern as lambertian.glsl one level up.
 void main() {
     vec3 n = normalize(vWorldNormal);
     vec3 wo = normalize(uCameraPositionWorld - vWorldPos);
@@ -185,12 +243,33 @@ void main() {
         float cosThetaI = dot(n, wi);
         if (cosThetaI <= 0.0) continue;
 
+        if (uLambertianFacets) {
+            // Oren-Nayar rough-diffuse facets: no specular lobe, no metalness, no
+            // multi-scatter compensation -- mirrors
+            // Rendering.SpectralMetallicRoughnessShading.Shade's Lambertian-facets branch.
+            float orenNayarFactor = orenNayarGeometricFactor(wi, wo, n, cosThetaI, cosThetaO, uRoughness);
+            for (int band = 0; band < BAND_COUNT; ++band) {
+                float diffuse = uBaseColor[band] * orenNayarFactor / PI;
+                float radiance = uIlluminant[lightIndex][band] * diffuse * cosThetaI;
+                x += radiance * uXBar[band];
+                y += radiance * uYBar[band];
+                z += radiance * uZBar[band];
+            }
+            continue;
+        }
+
         vec3 wm = normalize(wi + wo);
         float cosThetaM = clamp(dot(wm, n), -1.0, 1.0);
         float cosThetaIH = clamp(dot(wi, wm), 0.0, 1.0);
 
-        float d = ggxD(cosThetaM, alpha);
-        float g = ggxG1(cosThetaI, alpha) * ggxG1(cosThetaO, alpha);
+        float d, g;
+        if (uBeckmannDistribution) {
+            d = beckmannD(cosThetaM, alpha);
+            g = beckmannG1(cosThetaI, alpha) * beckmannG1(cosThetaO, alpha);
+        } else {
+            d = ggxD(cosThetaM, alpha);
+            g = ggxG1(cosThetaI, alpha) * ggxG1(cosThetaO, alpha);
+        }
         float schlick = pow(1.0 - cosThetaIH, 5.0);
 
         // Kulla & Conty 2017 multi-scatter energy compensation, off by default (see
@@ -233,29 +312,41 @@ void main() {
     }
 
     if (uHasEnvironment) {
-        vec3 r = reflect(-wo, n);
-        vec4 specCoeffs = textureLod(
-            uEnvironmentRadiance,
-            directionToEquirectangularUv(r),
-            uRoughness * uEnvironmentMaxLod
-        );
         vec4 diffCoeffs = texture(uEnvironmentIrradiance, directionToEquirectangularUv(n));
-        float schlickEnv = pow(1.0 - cosThetaO, 5.0);
 
-        for (int band = 0; band < BAND_COUNT; ++band) {
-            float bandX = 2.0 * (float(band) + 0.5) / float(BAND_COUNT) - 1.0;
-            float baseColor = uBaseColor[band];
-            float f0 = mix(DIELECTRIC_F0, baseColor, uMetallic);
-            float fresnelEnv = f0 + (1.0 - f0) * schlickEnv;
+        if (uLambertianFacets) {
+            for (int band = 0; band < BAND_COUNT; ++band) {
+                float bandX = 2.0 * (float(band) + 0.5) / float(BAND_COUNT) - 1.0;
+                float diffIrradiance = sigmoidPolynomial(diffCoeffs.rgb, bandX) * diffCoeffs.a * uEnvironmentIlluminant[band] * uEnvironmentIntensity;
+                float radiance = diffIrradiance * uBaseColor[band] / PI;
+                x += radiance * uXBar[band];
+                y += radiance * uYBar[band];
+                z += radiance * uZBar[band];
+            }
+        } else {
+            vec3 r = reflect(-wo, n);
+            vec4 specCoeffs = textureLod(
+                uEnvironmentRadiance,
+                directionToEquirectangularUv(r),
+                uRoughness * uEnvironmentMaxLod
+            );
+            float schlickEnv = pow(1.0 - cosThetaO, 5.0);
 
-            float specRadiance = sigmoidPolynomial(specCoeffs.rgb, bandX) * specCoeffs.a * uEnvironmentIlluminant[band] * uEnvironmentIntensity * fresnelEnv;
-            float diffIrradiance = sigmoidPolynomial(diffCoeffs.rgb, bandX) * diffCoeffs.a * uEnvironmentIlluminant[band] * uEnvironmentIntensity;
-            float diffRadiance = diffIrradiance * (1.0 - fresnelEnv) * (1.0 - uMetallic) * baseColor / PI;
+            for (int band = 0; band < BAND_COUNT; ++band) {
+                float bandX = 2.0 * (float(band) + 0.5) / float(BAND_COUNT) - 1.0;
+                float baseColor = uBaseColor[band];
+                float f0 = mix(DIELECTRIC_F0, baseColor, uMetallic);
+                float fresnelEnv = f0 + (1.0 - f0) * schlickEnv;
 
-            float radiance = specRadiance + diffRadiance;
-            x += radiance * uXBar[band];
-            y += radiance * uYBar[band];
-            z += radiance * uZBar[band];
+                float specRadiance = sigmoidPolynomial(specCoeffs.rgb, bandX) * specCoeffs.a * uEnvironmentIlluminant[band] * uEnvironmentIntensity * fresnelEnv;
+                float diffIrradiance = sigmoidPolynomial(diffCoeffs.rgb, bandX) * diffCoeffs.a * uEnvironmentIlluminant[band] * uEnvironmentIntensity;
+                float diffRadiance = diffIrradiance * (1.0 - fresnelEnv) * (1.0 - uMetallic) * baseColor / PI;
+
+                float radiance = specRadiance + diffRadiance;
+                x += radiance * uXBar[band];
+                y += radiance * uYBar[band];
+                z += radiance * uZBar[band];
+            }
         }
     }
 

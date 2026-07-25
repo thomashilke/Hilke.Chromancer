@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
 using Hilke.Chromancer.Assets;
+using Hilke.Chromancer.Materials;
 using Hilke.Chromancer.Rendering;
 using Hilke.Chromancer.Spectral;
 using Hilke.Chromancer.XInput2Input;
@@ -281,6 +282,22 @@ public class Program
         metallicEntity.Transform.Position = new Vector3(1.2f, 0f, 0f);
         metallicEntity.Transform.Scale = new Vector3(0.4f);
         scene.Entities.Add(metallicEntity);
+
+        var orenNayarEntity = new SceneEntity(
+            sphereMesh,
+            new MaterialInstance<MetallicRoughnessMaterial.Parameters>(
+                metallicRoughnessFamily,
+                new MetallicRoughnessMaterial.Parameters(
+                    reflectance,
+                    Metallic: 0.0,
+                    Roughness: 0.9,
+                    Facets: MicrofacetReflectanceType.Lambertian
+                )
+            )
+        );
+        orenNayarEntity.Transform.Position = new Vector3(-1.2f, 0f, 0f);
+        orenNayarEntity.Transform.Scale = new Vector3(0.4f);
+        scene.Entities.Add(orenNayarEntity);
 
         var atmosphereEnvironmentImage = AtmosphereEnvironmentImage.Bake(
             gl,

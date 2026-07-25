@@ -5,11 +5,11 @@ using Hilke.Chromancer.Spectral;
 
 namespace Hilke.Chromancer.Rendering;
 
-/// <summary>
 /// The metallic-roughness material family (glTF 2.0-style workflow) — paired with
 /// <c>assets/shaders/metallic_roughness.glsl</c>, the dedicated fragment shader that
-/// implements the actual Cook-Torrance GGX + Schlick-Fresnel BRDF, plus its optional Kulla
-/// &amp; Conty 2017 multi-scatter energy-compensation lobe (see
+/// implements both the Cook-Torrance GGX/Beckmann + Schlick-Fresnel BRDF (mirror facets)
+/// and the Oren-Nayar rough-diffuse BRDF (Lambertian facets), plus the mirror-facet path's
+/// optional Kulla &amp; Conty 2017 multi-scatter energy-compensation lobe (see
 /// <see cref="SpectralMetallicRoughnessShading"/> for the GL-free reference it mirrors,
 /// and <see cref="Hilke.Chromancer.Materials.MicrofacetDistribution.Ess"/> for the
 /// compensation table <see cref="BindParameters"/> uploads, including when enabling that
@@ -31,14 +31,26 @@ public sealed class MetallicRoughnessMaterial
     /// a per-band base color (used as diffuse albedo when dielectric and as specular F0
     /// when metallic), a metalness scalar (0 = dielectric, 1 = metal), a perceptual
     /// roughness scalar (alpha = roughness^2, per <see cref="Hilke.Chromancer.Materials.MicrofacetBrdf"/>'s
-    /// remap), and whether the Kulla &amp; Conty multi-scatter energy-compensation lobe is
+    /// remap), whether the Kulla &amp; Conty multi-scatter energy-compensation lobe is
     /// enabled (off by default — see <see cref="Hilke.Chromancer.Materials.MicrofacetBrdf"/>'s
-    /// remarks on when it is and is not a good fit).</summary>
+    /// remarks on when it is and is not a good fit), which facet slope distribution the
+    /// mirror-facet path uses (<see cref="Hilke.Chromancer.Materials.MicrofacetDistributionType"/>,
+    /// GGX by default), and which facet reflectance type this instance renders with
+    /// (<see cref="Hilke.Chromancer.Materials.MicrofacetReflectanceType"/>: <c>Specular</c>
+    /// (default) for the Cook-Torrance mirror-facet path above, or <c>Lambertian</c> for
+    /// the Oren-Nayar rough-diffuse path — see <see cref="SpectralMetallicRoughnessShading"/>.
+    /// <see cref="Metallic"/>, <see cref="Distribution"/> and
+    /// <see cref="MultiScatterCompensation"/> are all ignored when <see cref="Facets"/> is
+    /// <c>Lambertian</c>: a population of Lambertian facets has no Fresnel response, so
+    /// there is no specular lobe, no metalness axis, and no multi-scatter compensation to
+    /// apply.</summary>
     public readonly record struct Parameters(
         SpectralDistribution BaseColor,
         double Metallic,
         double Roughness,
-        bool MultiScatterCompensation = false
+        bool MultiScatterCompensation = false,
+        MicrofacetDistributionType Distribution = MicrofacetDistributionType.Ggx,
+        MicrofacetReflectanceType Facets = MicrofacetReflectanceType.Specular
     );
 
     private const string ShaderRelativePath = "metallic_roughness.glsl";
@@ -64,10 +76,25 @@ public sealed class MetallicRoughnessMaterial
                 "MetallicRoughnessMaterial.Parameters.BaseColor must share the owning Scene's SpectralRange."
             );
 
+        // Multi-scatter compensation only exists for the Cook-Torrance/GGX path -- mirrors
+        // Materials.MicrofacetBrdf's constructor forcing the same combination off.
+        var effectiveMultiScatterCompensation =
+            parameters.MultiScatterCompensation
+            && parameters.Facets == MicrofacetReflectanceType.Specular
+            && parameters.Distribution == MicrofacetDistributionType.Ggx;
+
         program.SetUniform("uBaseColor", parameters.BaseColor);
         program.SetUniform("uMetallic", (float)parameters.Metallic);
         program.SetUniform("uRoughness", (float)parameters.Roughness);
-        program.SetUniform("uMultiScatterCompensation", parameters.MultiScatterCompensation);
+        program.SetUniform("uMultiScatterCompensation", effectiveMultiScatterCompensation);
+        program.SetUniform(
+            "uBeckmannDistribution",
+            parameters.Distribution == MicrofacetDistributionType.Beckmann
+        );
+        program.SetUniform(
+            "uLambertianFacets",
+            parameters.Facets == MicrofacetReflectanceType.Lambertian
+        );
 
         // Multi-scatter energy-compensation table: constant across every entity (depends
         // only on the universal GGX model, not this instance's parameters) but re-uploaded
