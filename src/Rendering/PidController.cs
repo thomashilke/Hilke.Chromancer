@@ -25,6 +25,7 @@ public sealed class PidController
     public double DerivativeGain { get; }
     public double OutputMin { get; }
     public double OutputMax { get; }
+    public double Output { get; private set; }
 
     private double _integral;
     private double _previousError;
@@ -64,6 +65,7 @@ public sealed class PidController
         DerivativeGain = derivativeGain;
         OutputMin = outputMin;
         OutputMax = outputMax;
+        Output = OutputMin;
     }
 
     /// <summary>Advances the controller by <paramref name="deltaTimeSeconds"/> given the
@@ -80,7 +82,7 @@ public sealed class PidController
     /// accumulating integral far past what the output clamp could ever use, and the
     /// controller then takes a very long time to "unwind" that excess once the error
     /// shrinks or reverses sign — the classic integral-windup failure mode.</summary>
-    public double Update(double error, double deltaTimeSeconds)
+    public void Update(double error, double deltaTimeSeconds)
     {
         var dt = Math.Max(deltaTimeSeconds, 1e-6);
 
@@ -98,7 +100,7 @@ public sealed class PidController
 
         var output =
             ProportionalGain * error + IntegralGain * _integral + DerivativeGain * derivative;
-        return Math.Clamp(output, OutputMin, OutputMax);
+        Output = Math.Clamp(output, OutputMin, OutputMax);
     }
 
     /// <summary>Clears accumulated integral/derivative state — e.g. after a deliberate,

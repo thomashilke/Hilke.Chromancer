@@ -43,12 +43,14 @@ public class AutoExposureTests
             targetLuminance: 0.18
         );
 
-        var next = autoExposure.NextExposure(
+        autoExposure.Update(
             currentExposure: 2.0,
             currentSensorExposureGain: 2.0,
             measuredSceneLuminance: 0.5,
             deltaTimeSeconds: 1.0 / 60.0
         );
+
+        var next = autoExposure.Exposure;
 
         Assert.Equal(2.0, next, 12);
     }
@@ -58,12 +60,14 @@ public class AutoExposureTests
     {
         var autoExposure = new AutoExposure(DefaultPid(), targetLuminance: 0.18);
 
-        var next = autoExposure.NextExposure(
+        autoExposure.Update(
             currentExposure: 1.0,
             currentSensorExposureGain: 1.0,
             measuredSceneLuminance: 0.01, // much darker than target
             deltaTimeSeconds: 1.0 / 60.0
         );
+
+        var next = autoExposure.Exposure;
 
         Assert.True(next > 1.0, $"expected exposure to increase for a dark scene, got {next}");
     }
@@ -73,12 +77,14 @@ public class AutoExposureTests
     {
         var autoExposure = new AutoExposure(DefaultPid(), targetLuminance: 0.18);
 
-        var next = autoExposure.NextExposure(
+        autoExposure.Update(
             currentExposure: 1.0,
             currentSensorExposureGain: 1.0,
             measuredSceneLuminance: 5.0, // much brighter than target
             deltaTimeSeconds: 1.0 / 60.0
         );
+
+        var next = autoExposure.Exposure;
 
         Assert.True(next < 1.0, $"expected exposure to decrease for a bright scene, got {next}");
     }
@@ -96,7 +102,10 @@ public class AutoExposureTests
         const double dt = 1.0 / 60.0;
 
         for (var frame = 0; frame < 600; frame++)
-            exposure = autoExposure.NextExposure(exposure, exposure, measuredSceneLuminance, dt);
+        {
+            autoExposure.Update(exposure, exposure, measuredSceneLuminance, dt);
+            exposure = autoExposure.Exposure;
+        }
 
         var exposedLuminance = exposure * measuredSceneLuminance;
         var relativeError = Math.Abs(exposedLuminance - target) / target;
@@ -114,12 +123,14 @@ public class AutoExposureTests
             targetLuminance: 0.18
         );
 
-        var next = autoExposure.NextExposure(
+        autoExposure.Update(
             currentExposure: 1.0,
             currentSensorExposureGain: 1.0,
             measuredSceneLuminance: 1e9, // absurdly bright, should drive a huge negative correction
             deltaTimeSeconds: 1.0
         );
+
+        var next = autoExposure.Exposure;
 
         Assert.True(next >= 0.0, $"exposure must never go negative, got {next}");
     }

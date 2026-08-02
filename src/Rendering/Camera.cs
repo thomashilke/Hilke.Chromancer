@@ -39,6 +39,26 @@ public sealed class Camera
 
     public Camera(ThinLensCamera lens) => Lens = lens;
 
+    /// <summary>A reasonable default camera, requiring nothing from a live
+    /// <see cref="Renderer"/> to construct — a 50mm f/2.8 lens on N-BK7 glass, mild sensor
+    /// grain, ACES tone mapping — the same starting point every caller gets before tuning
+    /// <see cref="Transform"/>/<see cref="Lens"/> for their own scene. <see cref="Camera"/>
+    /// is plain GL-free data (like <see cref="Hilke.Chromancer.Rendering.Transform"/>), so
+    /// nothing here — not even a live GL context — is required to build one; ownership is
+    /// the caller's from the moment this returns (there is no <c>Renderer.Camera</c>). Pass
+    /// the result into <see cref="View"/>'s constructor, and mutate it directly or via a
+    /// <see cref="TurntableCameraController"/>.</summary>
+    public static Camera CreateDefault() =>
+        new(
+            new ThinLensCamera(
+                focalLengthMm: 50.0,
+                fNumber: 2.8,
+                dispersion: SellmeierGlass.NBk7,
+                sensorNoiseAmount: 0.01,
+                toneMapper: ToneMapOperator.Aces
+            )
+        );
+
     /// <summary>Converts a lens/sensor specification in millimeters (e.g. <see
     /// cref="Hilke.Chromancer.Rendering.ThinLensCamera.ApertureDiameterMm"/>, <see
     /// cref="Hilke.Chromancer.Rendering.DepthOfField.FocusDistanceMm"/>) into this camera's

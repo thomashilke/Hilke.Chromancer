@@ -485,3 +485,9 @@ $RECYCLE.BIN/
 # MERL BRDF database samples (license-restricted, ~3.25 GB) used by src/BrdfBench;
 # download manually per https://www.merl.com/brdf/, never commit.
 /assets/datasets/
+
+# ImGui
+# Runtime window-layout cache Silk.NET.OpenGL.Extensions.ImGui writes next to wherever
+# src/App is launched from (see Program.cs's overlay demo) -- regenerated every run, never
+# committed.
+imgui.ini

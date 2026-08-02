@@ -7,28 +7,38 @@ namespace Hilke.Chromancer.Rendering;
 /// <summary>
 /// Per-frame context threaded through every <see cref="IRenderPass"/> in a fixed sequence
 /// (e.g. <see cref="View"/>'s four internal stages), in order. Carries the GL API instance,
-/// the current framebuffer size, and a small named-output bag so a pass can publish data
-/// (e.g. a texture handle) that a later pass in the same frame consumes — without a full
-/// render-graph scheduler: passes are just an explicit ordered sequence, and dependencies
-/// are "an earlier pass wrote this key before I run."
+/// the <see cref="Scene"/>/<see cref="Camera"/> being rendered this call (so individual
+/// passes need not bind either at construction — see <see cref="SpectralShadingPass"/>/
+/// <see cref="CameraOpticsPass"/>/<see cref="SensorPass"/>), the current framebuffer size,
+/// and a small named-output bag so a pass can publish data (e.g. a texture handle) that a
+/// later pass in the same frame consumes — without a full render-graph scheduler: passes
+/// are just an explicit ordered sequence, and dependencies are "an earlier pass wrote this
+/// key before I run." Built and threaded entirely by <see cref="View"/>; callers never
+/// construct or see one directly (see <see cref="View.Render"/>).
 /// </summary>
 public readonly struct RenderPassContext
 {
     private readonly Dictionary<string, object> _outputs;
 
     public GL Gl { get; }
+    public Scene Scene { get; }
+    public Camera Camera { get; }
     public int FramebufferWidth { get; }
     public int FramebufferHeight { get; }
     public double DeltaTimeSeconds { get; }
 
     public RenderPassContext(
         GL gl,
+        Scene scene,
+        Camera camera,
         int framebufferWidth,
         int framebufferHeight,
         double deltaTimeSeconds
     )
         : this(
             gl,
+            scene,
+            camera,
             framebufferWidth,
             framebufferHeight,
             deltaTimeSeconds,
@@ -37,6 +47,8 @@ public readonly struct RenderPassContext
 
     private RenderPassContext(
         GL gl,
+        Scene scene,
+        Camera camera,
         int framebufferWidth,
         int framebufferHeight,
         double deltaTimeSeconds,
@@ -44,6 +56,8 @@ public readonly struct RenderPassContext
     )
     {
         Gl = gl;
+        Scene = scene;
+        Camera = camera;
         FramebufferWidth = framebufferWidth;
         FramebufferHeight = framebufferHeight;
         DeltaTimeSeconds = deltaTimeSeconds;

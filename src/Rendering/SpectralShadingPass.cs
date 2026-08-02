@@ -16,8 +16,10 @@ namespace Hilke.Chromancer.Rendering;
 /// publishes the resulting XYZ texture under <see cref="OutputKey"/> for
 /// <see cref="CameraOpticsPass"/> to consume via <see cref="RenderPassContext.GetInput{T}"/>.
 /// Owns the render target it was constructed with (disposes it on <see cref="Dispose"/>);
-/// <see cref="Scene"/>'s meshes and materials are owned by whoever built the scene, not
-/// this pass.
+/// the <see cref="Scene"/>/<see cref="Camera"/> rendered each call (<see cref="Execute"/>'s
+/// <see cref="RenderPassContext.Scene"/>/<see cref="RenderPassContext.Camera"/>) are owned
+/// by whoever built them, not this pass — so the same pass instance can render successive
+/// frames of the same scene/camera without re-binding either at construction.
 ///
 /// Deliberately ignorant of any specific material family: it never loads a shader itself
 /// (each family, an <see cref="IMaterialFamily{TParameters}"/>, loads and owns its own
@@ -47,61 +49,52 @@ public sealed class SpectralShadingPass : IRenderPass
 
     private readonly GL _gl;
     private readonly RenderTarget _target;
-    private readonly Scene _scene;
-    private readonly Camera _camera;
     private readonly ColorMatchingFunctions _cmf;
-    private readonly float _bandWidthNm;
 
     // The per-band weight environment-map coefficient textures must be reconstructed
     // against (see RgbSpectralUpsampling.ReferenceIlluminantPerBand's doc comment) --
-    // depends only on _cmf/scene.Range, so it's computed once here rather than per frame.
-    private readonly SpectralDistribution _environmentIlluminant;
+    // depends only on _cmf/scene.Range, not on anything that changes within one scene, so
+    // it's recomputed only when Execute is handed a different Scene instance (identity
+    // check below) rather than on every call.
+    private Scene? _boundScene;
+    private float _bandWidthNm;
+    private SpectralDistribution _environmentIlluminant;
 
-    public SpectralShadingPass(
-        GL gl,
-        RenderTarget target,
-        Scene scene,
-        Camera camera,
-        ColorMatchingFunctions cmf
-    )
+    public SpectralShadingPass(GL gl, RenderTarget target, ColorMatchingFunctions cmf)
     {
         _gl = gl ?? throw new ArgumentNullException(nameof(gl));
         _target = target ?? throw new ArgumentNullException(nameof(target));
-        _scene = scene ?? throw new ArgumentNullException(nameof(scene));
-        _camera = camera ?? throw new ArgumentNullException(nameof(camera));
-
-        if (cmf.Range != scene.Range)
-            throw new ArgumentException("cmf must share scene's SpectralRange.", nameof(cmf));
-
         _cmf = cmf;
-        _bandWidthNm = (float)scene.Range.BandWidthNm;
-        _environmentIlluminant = RgbSpectralUpsampling.ReferenceIlluminantPerBand(scene.Range, cmf);
     }
 
     public string Name => "SpectralShading";
 
     public void Execute(in RenderPassContext context)
     {
+        var scene = context.Scene;
+        var camera = context.Camera;
+        BindScene(scene);
+
         _target.Bind();
         _gl.Viewport(0, 0, (uint)_target.Width, (uint)_target.Height);
         _gl.Enable(EnableCap.DepthTest);
         _gl.ClearColor(0f, 0f, 0f, 1f);
         _gl.Clear((uint)(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit));
 
-        var view = _camera.ViewMatrix();
+        var view = camera.ViewMatrix();
         var aspect = _target.Height > 0 ? (float)_target.Width / _target.Height : 1f;
-        var projection = _camera.ProjectionMatrix(aspect);
+        var projection = camera.ProjectionMatrix(aspect);
 
-        var lightCount = Math.Min(_scene.Lights.Count, MaxLights);
+        var lightCount = Math.Min(scene.Lights.Count, MaxLights);
         for (var i = 0; i < lightCount; i++)
         {
-            if (_scene.Lights[i].Illuminant.Range != _scene.Range)
+            if (scene.Lights[i].Illuminant.Range != scene.Range)
                 throw new InvalidOperationException(
                     "every DirectionalLight.Illuminant must share Scene.Range."
                 );
         }
 
-        foreach (var entity in _scene.Entities)
+        foreach (var entity in scene.Entities)
         {
             var program = entity.Material.Program;
             program.Use();
@@ -117,7 +110,7 @@ public sealed class SpectralShadingPass : IRenderPass
             program.SetUniform("uLightCount", lightCount);
             for (var i = 0; i < lightCount; i++)
             {
-                var light = _scene.Lights[i];
+                var light = scene.Lights[i];
                 program.SetUniform(
                     $"uLightDirectionWorld[{i}]",
                     Vector3.Normalize(light.DirectionWorld)
@@ -125,7 +118,7 @@ public sealed class SpectralShadingPass : IRenderPass
                 program.SetUniform($"uIlluminant[{i}]", light.Illuminant);
             }
 
-            if (_scene.Environment is { } environment)
+            if (scene.Environment is { } environment)
             {
                 environment.IrradianceTexture.Bind(TextureUnit.Texture0);
                 program.SetUniform("uEnvironmentIrradiance", 0);
@@ -143,9 +136,9 @@ public sealed class SpectralShadingPass : IRenderPass
             var model = entity.Transform.LocalToWorld;
             program.SetUniform("uModel", model);
             program.SetUniform("uMvp", model * view * projection);
-            program.SetUniform("uCameraPositionWorld", _camera.Transform.Position);
+            program.SetUniform("uCameraPositionWorld", camera.Transform.Position);
 
-            entity.Material.Bind(program, _scene.Range);
+            entity.Material.Bind(program, scene.Range);
 
             entity.Mesh.Bind();
             unsafe
@@ -162,6 +155,22 @@ public sealed class SpectralShadingPass : IRenderPass
         _target.Resolve();
         context.SetOutput(OutputKey, _target.Color);
         context.SetOutput(DepthOutputKey, _target.Depth);
+    }
+
+    private void BindScene(Scene scene)
+    {
+        if (ReferenceEquals(scene, _boundScene))
+            return;
+
+        if (_cmf.Range != scene.Range)
+            throw new ArgumentException("cmf must share scene's SpectralRange.", nameof(scene));
+
+        _bandWidthNm = (float)scene.Range.BandWidthNm;
+        _environmentIlluminant = RgbSpectralUpsampling.ReferenceIlluminantPerBand(
+            scene.Range,
+            _cmf
+        );
+        _boundScene = scene;
     }
 
     public void Dispose()

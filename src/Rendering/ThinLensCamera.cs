@@ -307,7 +307,8 @@ public readonly struct ThinLensCamera
     /// optics/sensor property (focal length, f-number, dispersion, sensitivity, tone
     /// mapper, ...) carries over unchanged. <see cref="ThinLensCamera"/> has no settable
     /// properties (it's an immutable value type, matching a physical lens's fixed specs),
-    /// so <see cref="AutoExposurePass"/> uses this instead of a <c>with</c> expression to
+    /// so a per-frame <see cref="AutoExposure"/> controller uses this instead of a
+    /// <c>with</c> expression to
     /// produce each frame's updated lens.</summary>
     public ThinLensCamera WithExposure(double exposure) =>
         new(

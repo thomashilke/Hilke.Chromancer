@@ -11,7 +11,8 @@ public class PidControllerTests
     {
         var pid = new PidController(proportionalGain: 2.0, integralGain: 0.0, derivativeGain: 0.0);
 
-        var output = pid.Update(error: 3.0, deltaTimeSeconds: 0.5);
+        pid.Update(error: 3.0, deltaTimeSeconds: 0.5);
+        var output = pid.Output;
 
         Assert.Equal(6.0, output, 12);
     }
@@ -21,9 +22,13 @@ public class PidControllerTests
     {
         var pid = new PidController(proportionalGain: 1.0, integralGain: 0.0, derivativeGain: 0.0);
 
-        var outputSmallDt = pid.Update(error: 5.0, deltaTimeSeconds: 0.001);
+        pid.Update(error: 5.0, deltaTimeSeconds: 0.001);
+        var outputSmallDt = pid.Output;
+
         pid.Reset();
-        var outputLargeDt = pid.Update(error: 5.0, deltaTimeSeconds: 10.0);
+
+        pid.Update(error: 5.0, deltaTimeSeconds: 10.0);
+        var outputLargeDt = pid.Output;
 
         Assert.Equal(outputSmallDt, outputLargeDt, 12);
     }
@@ -33,8 +38,10 @@ public class PidControllerTests
     {
         var pid = new PidController(proportionalGain: 0.0, integralGain: 1.0, derivativeGain: 0.0);
 
-        var first = pid.Update(error: 1.0, deltaTimeSeconds: 1.0);
-        var second = pid.Update(error: 1.0, deltaTimeSeconds: 1.0);
+        pid.Update(error: 1.0, deltaTimeSeconds: 1.0);
+        var first = pid.Output;
+        pid.Update(error: 1.0, deltaTimeSeconds: 1.0);
+        var second = pid.Output;
 
         Assert.Equal(1.0, first, 12);
         Assert.Equal(2.0, second, 12); // integral = 1*1 + 1*1 = 2
@@ -45,7 +52,8 @@ public class PidControllerTests
     {
         var pid = new PidController(proportionalGain: 0.0, integralGain: 0.0, derivativeGain: 1.0);
 
-        var first = pid.Update(error: 5.0, deltaTimeSeconds: 1.0);
+        pid.Update(error: 5.0, deltaTimeSeconds: 1.0);
+        var first = pid.Output;
 
         Assert.Equal(0.0, first, 12);
     }
@@ -56,7 +64,8 @@ public class PidControllerTests
         var pid = new PidController(proportionalGain: 0.0, integralGain: 0.0, derivativeGain: 2.0);
 
         pid.Update(error: 1.0, deltaTimeSeconds: 1.0);
-        var second = pid.Update(error: 4.0, deltaTimeSeconds: 1.0);
+        pid.Update(error: 4.0, deltaTimeSeconds: 1.0);
+        var second = pid.Output;
 
         Assert.Equal(2.0 * (4.0 - 1.0) / 1.0, second, 12);
     }
@@ -72,8 +81,11 @@ public class PidControllerTests
             outputMax: 1.0
         );
 
-        Assert.Equal(1.0, pid.Update(error: 100.0, deltaTimeSeconds: 1.0), 12);
-        Assert.Equal(-1.0, pid.Update(error: -100.0, deltaTimeSeconds: 1.0), 12);
+        pid.Update(error: 100.0, deltaTimeSeconds: 1.0);
+        Assert.Equal(1.0, pid.Output, 12);
+
+        pid.Update(error: -100.0, deltaTimeSeconds: 1.0);
+        Assert.Equal(-1.0, pid.Output, 12);
     }
 
     [Fact]
@@ -84,7 +96,8 @@ public class PidControllerTests
         pid.Update(error: 5.0, deltaTimeSeconds: 1.0);
 
         pid.Reset();
-        var afterReset = pid.Update(error: 1.0, deltaTimeSeconds: 1.0);
+        pid.Update(error: 1.0, deltaTimeSeconds: 1.0);
+        var afterReset = pid.Output;
 
         // Integral term = 1*1 = 1 (not accumulated from before reset); derivative term = 0
         // (no previous error survives the reset).
@@ -124,7 +137,8 @@ public class PidControllerTests
         for (var step = 0; step < 600; step++)
         {
             var error = setpoint - state;
-            var output = pid.Update(error, dt);
+            pid.Update(error, dt);
+            var output = pid.Output;
             state += output * dt;
         }
 

@@ -137,7 +137,7 @@ public sealed class GLTexture : IDisposable
     }
 
     /// <summary>Computes the full mip chain from level 0 via GL's hardware box-filter
-    /// downsample (<c>glGenerateMipmap</c>) — <see cref="AutoExposurePass"/>'s cheap
+    /// downsample (<c>glGenerateMipmap</c>) — <see cref="LuminanceMeteringPass"/>'s cheap
     /// per-frame "average the whole framebuffer" trick: level 0's average color/luminance
     /// ends up at the smallest generated level, avoiding a full-resolution CPU readback.</summary>
     public void GenerateMipmaps()
@@ -150,8 +150,8 @@ public sealed class GLTexture : IDisposable
     /// <summary>Synchronously reads back the single red-channel float texel of mip
     /// <paramref name="level"/> (e.g. the 1x1 level <see cref="GenerateMipmaps"/> produced)
     /// via <c>glGetTexImage</c>, for a single-channel (<c>PixelFormat.Red</c>) texture. A
-    /// GPU-CPU sync stall, but only for one texel — <see cref="AutoExposurePass"/> is the
-    /// only caller, once per frame.</summary>
+    /// GPU-CPU sync stall, but only for one texel — <see cref="LuminanceMeteringPass"/> is
+    /// the only caller, once per frame.</summary>
     public unsafe float ReadRedTexel(int level)
     {
         ThrowIfDisposed();

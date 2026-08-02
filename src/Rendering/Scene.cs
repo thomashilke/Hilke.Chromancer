@@ -53,6 +53,20 @@ public sealed class DirectionalLight
 /// nullable and singular (not a list like <see cref="Lights"/>) — nothing in the shading
 /// model blends multiple environment maps; it is the scene-wide optional image-based
 /// ambient light.
+///
+/// Deliberately independent of <see cref="Rendering.Renderer"/> (which only manages GL
+/// resources/context — see its own doc comment), <c>View</c> (which turns a scene into
+/// pixels), and <see cref="Rendering.Camera"/> (a separate, unowned value object a
+/// <c>View</c> renders a scene through) — a <see cref="Scene"/> exists as its own graph of
+/// what is displayed and the geometric relationships between its members, regardless of who
+/// eventually looks at it or how. That independence is deliberately future-facing: the
+/// geometric queries a real-time renderer needs against a scene — frustum/occlusion culling
+/// to skip invisible <see cref="Entities"/>, fitting cascaded shadow-map splits to a given
+/// <see cref="Rendering.Camera"/>'s view frustum, spatial acceleration for either — belong on
+/// <see cref="Scene"/> (the thing that actually knows where everything is), not on
+/// <c>View</c> or <see cref="Rendering.Renderer"/>. Not implemented yet — today's shading
+/// pass still iterates <see cref="Entities"/>/<see cref="Lights"/> unconditionally — but this
+/// is where that work lands.
 /// </summary>
 public sealed class Scene
 {

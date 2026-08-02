@@ -7,23 +7,24 @@ using Silk.NET.OpenGL;
 namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
-/// <see cref="Renderer.Environment"/>'s declarative surface: what lights the scene from
-/// the outside — either a physically simulated clear sky (<see cref="SetClearSky"/>,
-/// backed by <see cref="ClearSkyAtmosphere"/>) or an image-based environment map loaded
-/// from disk (<see cref="SetImageBasedLighting"/>), never both at once. Clear sky takes
-/// only latitude and time of day — <see cref="SolarPosition"/>/
-/// <see cref="AtmosphereSunController"/>'s elevation/azimuth/direction math is entirely
-/// this type's own internal concern; a caller never computes an angle or a
-/// <see cref="Vector3"/> to move the sun. Owns every GL-bound piece that used to be wired
-/// by hand in <c>Program.OnLoad</c> for whichever mode is active —
-/// <see cref="AtmosphereGpuBaker"/>, <see cref="AtmosphereSkyTexture"/> and its background
-/// sky-dome <see cref="SceneEntity"/>, the sun's <see cref="DirectionalLight"/>, the
-/// ambient <see cref="EnvironmentLight"/>, and the <see cref="AtmosphereSunController"/>
+/// A <see cref="Renderer.CreateEnvironment"/>-built declarative surface: what lights one
+/// bound <see cref="Rendering.Scene"/> from the outside — either a physically simulated
+/// clear sky (<see cref="SetClearSky"/>, backed by <see cref="ClearSkyAtmosphere"/>) or an
+/// image-based environment map loaded from disk (<see cref="SetImageBasedLighting"/>),
+/// never both at once. Clear sky takes only latitude and time of day —
+/// <see cref="SolarPosition"/>/<see cref="AtmosphereSunController"/>'s
+/// elevation/azimuth/direction math is entirely this type's own internal concern; a caller
+/// never computes an angle or a <see cref="Vector3"/> to move the sun. Owns every GL-bound
+/// piece that used to be wired by hand in <c>Program.OnLoad</c> for whichever mode is
+/// active — <see cref="AtmosphereGpuBaker"/>, <see cref="AtmosphereSkyTexture"/> and its
+/// background sky-dome <see cref="SceneEntity"/>, the sun's <see cref="DirectionalLight"/>,
+/// the ambient <see cref="EnvironmentLight"/>, and the <see cref="AtmosphereSunController"/>
 /// that keeps them all in sync as the sun moves — so a <see cref="Renderer"/> caller only
 /// ever describes *what* environment it wants, never *how* it is baked or bound.
 ///
 /// Constructed only by <see cref="Renderer"/> (internal constructor) — a caller obtains one
-/// via <see cref="Renderer.Environment"/>, never builds one directly.
+/// via <see cref="Renderer.CreateEnvironment"/>, never builds one directly, and owns
+/// disposing it (see <see cref="Renderer.Closing"/>).
 /// </summary>
 public sealed class RendererEnvironment : IDisposable
 {

@@ -5,8 +5,10 @@ using System.Numerics;
 using Hilke.Chromancer.Materials;
 using Hilke.Chromancer.Rendering;
 using Hilke.Chromancer.XInput2Input;
+using ImGuiNET;
 using Silk.NET.Input;
 using Silk.NET.Maths;
+using Silk.NET.OpenGL.Extensions.ImGui;
 using Silk.NET.Windowing;
 
 namespace Hilke.Chromancer.App;
@@ -14,6 +16,9 @@ namespace Hilke.Chromancer.App;
 public class Program
 {
     private static Renderer? _renderer;
+    private static View? _view;
+    private static RendererEnvironment? _environment;
+    private static ImGuiController? _imGuiController;
     private static XInput2InputContext? _input;
     private static TurntableCameraController? _cameraController;
     private static readonly HashSet<int> _keysDown = new();
@@ -59,22 +64,43 @@ public class Program
 
         var shadersDir = Path.Combine(FindRepoRoot(), "assets", "shaders");
 
-        // The one thing this app instantiates to get a window, a GL context, and a scene
-        // it can describe by intent -- see Renderer's doc comment.
+        // The one thing this app instantiates to get a window, a GL context, and resource
+        // loading -- see Renderer's doc comment. The Scene/Camera/View it renders, and the
+        // RendererEnvironment that lights that scene, are this app's own responsibility,
+        // built from OnLoad below.
         var renderer = new Renderer(options, shadersDir);
         _renderer = renderer;
         renderer.Loaded += OnLoad;
+        renderer.Closing += OnClosing;
 
         renderer.Run();
 
         renderer.Dispose();
     }
 
+    /// <summary>Fires while the window is about to close but the GL context is still
+    /// alive -- releases every GL-owned resource this app built itself outside
+    /// <see cref="Renderer"/>'s own facade methods (<see cref="View"/>,
+    /// <see cref="RendererEnvironment"/>, the ImGui overlay controller). <see cref="Renderer"/>
+    /// already disposes its own resources (shader service, shared sphere mesh, ...) at this
+    /// same point.</summary>
+    private static void OnClosing()
+    {
+        _imGuiController?.Dispose();
+        _view?.Dispose();
+        _environment?.Dispose();
+    }
+
     private static void OnLoad()
     {
         var renderer = _renderer!;
-        var environment = renderer.Environment!;
         var meshesDir = Path.Combine(FindRepoRoot(), "assets", "meshes");
+
+        var scene = renderer.CreateScene();
+        var camera = Camera.CreateDefault();
+
+        var environment = renderer.CreateEnvironment(scene);
+        _environment = environment;
 
         // Physically-based clear-sky (S. Hillaire, EGSR 2020), sun placed from latitude +
         // time of day alone -- see RendererEnvironment.SetClearSky's doc comment.
@@ -84,7 +110,7 @@ public class Program
 
         var reflectance = renderer.ConstantReflectance(0.6);
         var lambertian = renderer.CreateLambertianMaterial(reflectance);
-        renderer.AddSphere(lambertian);
+        renderer.AddSphere(scene, lambertian);
 
         // Gold's measured normal-incidence reflectance (F0), linear light -- the widely
         // cited RGB approximation from Real-Time Rendering 4th ed.'s metal F0 table.
@@ -95,13 +121,15 @@ public class Program
             roughness: 0.2
         );
 
-        renderer.AddMeshFromFile(
+        /*renderer.AddMeshFromFile(
+            scene,
             Path.Combine(meshesDir, "tool.stl"),
             gold,
             new Transform { Scale = new Vector3(0.05f, 0.05f, 0.05f) }
-        );
+            );*/
 
         renderer.AddSphere(
+            scene,
             gold,
             new Transform { Position = new Vector3(1.2f, 0f, 0f), Scale = new Vector3(0.4f) }
         );
@@ -113,6 +141,7 @@ public class Program
             facets: MicrofacetReflectanceType.Lambertian
         );
         renderer.AddSphere(
+            scene,
             orenNayar,
             new Transform { Position = new Vector3(-1.2f, 0f, 0f), Scale = new Vector3(0.4f) }
         );
@@ -120,35 +149,82 @@ public class Program
         // Camera navigation stays this app's own responsibility -- see Renderer's doc
         // comment. The camera used to sit at a fixed distance under an arbitrary fixed 45°
         // FOV (pre camera-lens-FOV refactor); FieldOfViewYRadians is now derived from
-        // Renderer's default lens (a 50mm lens on a 24mm sensor gives ~27°, narrower than
-        // that old default), so keep the sphere at roughly its previous on-screen size by
-        // scaling distance by the same tan(halfFov) ratio the GL perspective projection
+        // Camera.CreateDefault's lens (a 50mm lens on a 24mm sensor gives ~27°, narrower
+        // than that old default), so keep the sphere at roughly its previous on-screen size
+        // by scaling distance by the same tan(halfFov) ratio the GL perspective projection
         // itself uses to map object size to NDC.
         const float previousFieldOfViewYRadians = MathF.PI / 4f;
         const float previousCameraDistance = 3f;
         var cameraDistance =
             previousCameraDistance
             * MathF.Tan(previousFieldOfViewYRadians * 0.5f)
-            / MathF.Tan(renderer.Camera.FieldOfViewYRadians * 0.5f);
+            / MathF.Tan(camera.FieldOfViewYRadians * 0.5f);
 
         // Focus the lens on the main sphere's center -- the same distanceWorld the
         // turntable controller below places the camera at.
-        renderer.Camera.Lens = renderer.Camera.Lens.WithDepthOfField(
-            new DepthOfField(
-                focusDistanceMm: renderer.Camera.WorldUnitsToMillimeters(cameraDistance)
-            )
+        camera.Lens = camera.Lens.WithDepthOfField(
+            new DepthOfField(focusDistanceMm: camera.WorldUnitsToMillimeters(cameraDistance))
         );
         _cameraController = new TurntableCameraController(
-            renderer.Camera,
+            camera,
             target: Vector3.Zero,
             distanceWorld: cameraDistance
         );
 
+        var view = new View(renderer);
+        _view = view;
+
         _input = new XInput2InputContext(renderer.Window);
+
+        // ImGui gets a standard Silk.NET SDL input context of its own, not the app's
+        // XInput2InputContext used for camera/sun navigation below: Silk.NET's
+        // ImGuiController calls IMouse.CaptureState(), which needs a working IMouse.Index --
+        // XInput2Mouse (a from-scratch XInput2 backend, out of scope here) doesn't implement
+        // it. The two input contexts coexist fine; each only drives what it was built for.
+        var imGuiController = new ImGuiController(
+            renderer.Gl!,
+            renderer.Window,
+            renderer.Window.CreateInput()
+        );
+        _imGuiController = imGuiController;
+
+        // The view rendering the scene, and a tiny ImGui overlay drawn on top of it before
+        // Silk.NET presents the frame -- two independent Renderer.Frame/Overlay handlers,
+        // proving the two hooks are genuinely separate extension points (see Renderer's own
+        // doc comment) even though this app only needs one of each. Renderer.Frame/Overlay
+        // hand back only deltaTimeSeconds -- View owns and hides its own RenderPassContext.
+        renderer.Frame += deltaTimeSeconds => view.Render(scene, camera, deltaTimeSeconds);
+        renderer.Overlay += deltaTimeSeconds =>
+        {
+            imGuiController.Update((float)deltaTimeSeconds);
+
+            ImGui.Begin("Chromancer");
+            ImGui.Text($"Latitude: {_latitudeDegrees:F1} deg");
+            ImGui.Text($"Time of day: {_timeOfDayHours:F2} h");
+            ImGui.Text($"Frame time: {deltaTimeSeconds * 1000.0:F2} ms");
+            ImGui.End();
+
+            imGuiController.Render();
+        };
+
+        // Auto-exposure is a controller, not something View owns -- same "caller drives it
+        // each frame" shape as _cameraController above, just fed by View.MeasuredSceneLuminance
+        // (the raw metered signal View exposes) instead of mouse events. See AutoExposure's
+        // own doc comment.
+        var autoExposure = AutoExposure.CreateDefault();
 
         renderer.Window.Update += (double deltaTimeSeconds) =>
         {
-            renderer.Render(deltaTimeSeconds);
+            environment.Update(deltaTimeSeconds);
+            autoExposure.Update(
+                camera.Lens.Exposure,
+                camera.Lens.SensorExposureGain(),
+                view.MeasuredSceneLuminance,
+                deltaTimeSeconds
+            );
+
+            camera.Lens = camera.Lens.WithExposure(autoExposure.Exposure);
+
             _input.PollEvents();
 
             var latitudeDelta = 0.0;
@@ -202,7 +278,7 @@ public class Program
     /// day" feel).</summary>
     private static void StepTimeOfDay(double deltaHours)
     {
-        if (_renderer?.Environment is not { } environment)
+        if (_environment is not { } environment)
             return;
 
         _timeOfDayHours = ((_timeOfDayHours + deltaHours) % 24.0 + 24.0) % 24.0;

@@ -29,7 +29,6 @@ public sealed class SensorPass : IRenderPass
     private readonly Handle<GLShaderProgram> _program;
     private readonly GLVertexArray _vao;
     private readonly string _inputKey;
-    private readonly Camera _camera;
     private readonly Viewport _viewport;
 
     /// <summary>Elapsed render time in seconds, accumulated from <see
@@ -42,7 +41,6 @@ public sealed class SensorPass : IRenderPass
     public SensorPass(
         GL gl,
         IShaderService shaders,
-        Camera camera,
         Viewport viewport,
         string inputKey = CameraOpticsPass.OutputKey
     )
@@ -52,7 +50,6 @@ public sealed class SensorPass : IRenderPass
             ShaderRelativePath
         );
         _inputKey = inputKey ?? throw new ArgumentNullException(nameof(inputKey));
-        _camera = camera ?? throw new ArgumentNullException(nameof(camera));
         _viewport = viewport;
         _vao = new GLVertexArray(gl);
     }
@@ -61,6 +58,7 @@ public sealed class SensorPass : IRenderPass
 
     public void Execute(in RenderPassContext context)
     {
+        var camera = context.Camera;
         var sceneColorTexture = context.GetInput<GLTexture>(_inputKey);
 
         GLFramebuffer.BindDefault(_gl);
@@ -73,9 +71,9 @@ public sealed class SensorPass : IRenderPass
         program.Use();
         sceneColorTexture.Bind(TextureUnit.Texture0);
         program.SetUniform("uSceneColor", 0);
-        program.SetUniform("uExposure", (float)_camera.Lens.SensorExposureGain());
-        program.SetUniform("uToneMapOperator", (int)_camera.Lens.ToneMapper);
-        program.SetUniform("uSensorNoiseAmount", (float)_camera.Lens.SensorNoiseAmount);
+        program.SetUniform("uExposure", (float)camera.Lens.SensorExposureGain());
+        program.SetUniform("uToneMapOperator", (int)camera.Lens.ToneMapper);
+        program.SetUniform("uSensorNoiseAmount", (float)camera.Lens.SensorNoiseAmount);
         program.SetUniform("uDitherAmount", (float)SpectralResolve.DefaultDitherAmount);
         program.SetUniform("uFrameSeed", (float)_elapsedSeconds);
 

@@ -17,7 +17,7 @@ namespace Hilke.Chromancer.Rendering;
 /// (<see cref="Bind"/>) so triangle silhouettes get real MSAA coverage instead of a single
 /// sample per pixel; <see cref="Resolve"/> then box-filters that multisample color+depth
 /// down into <see cref="Color"/>/<see cref="Depth"/> via <c>glBlitFramebuffer</c>. Every
-/// downstream consumer (<see cref="AutoExposurePass"/>'s mipmap luminance average,
+/// downstream consumer (<see cref="LuminanceMeteringPass"/>'s mipmap luminance average,
 /// <see cref="CameraOpticsPass"/>'s radially-warped per-band dispersion taps) keeps
 /// reading <see cref="Color"/> exactly as before — neither `texture()` sampling nor
 /// <see cref="GLTexture.GenerateMipmaps"/> is legal directly on a multisample image, so a

@@ -25,6 +25,7 @@ namespace Hilke.Chromancer.FurnaceTest;
 public class Program
 {
     private static Renderer? _renderer;
+    private static View? _view;
     private static TurntableCameraController? _cameraController;
     private static XInput2InputContext? _input;
     private static EnvironmentLight? _environmentLight;
@@ -83,7 +84,7 @@ public class Program
         // reasonable-default auto-exposure metering, which would otherwise fight this
         // diagnostic tool's deliberately controlled brightness comparison (see OnLoad's own
         // remarks on why a log-averaged metered exposure doesn't work for this scene).
-        _renderer = new Renderer(options, shadersDir, autoExposureEnabled: false);
+        _renderer = new Renderer(options, shadersDir);
         _renderer.Loaded += OnLoad;
         _renderer.Closing += OnClosing;
 
@@ -101,6 +102,7 @@ public class Program
     /// sphere mesh, ...) at this same point.</summary>
     private static void OnClosing()
     {
+        _view?.Dispose();
         _environmentLight?.Dispose();
     }
 
@@ -112,6 +114,9 @@ public class Program
         var range = renderer.Range;
         var cmf = renderer.ColorMatchingFunctions;
         var illuminant = StandardIlluminants.D65(range);
+
+        var scene = renderer.CreateScene();
+        var camera = Camera.CreateDefault();
 
         // --- Material grid: 10 rows (materials) x 11 columns (roughness 0.0..1.0) ---
         var metallicRoughnessFamily = new MetallicRoughnessMaterial(shaders);
@@ -166,6 +171,7 @@ public class Program
                 var x = (c - (ColumnCount - 1) / 2f) * Spacing;
                 var y = ((RowCount - 1) / 2f - r) * Spacing; // row 0 (White) on top
                 renderer.AddSphere(
+                    scene,
                     instance,
                     new Transform
                     {
@@ -190,7 +196,7 @@ public class Program
         // the 'E' toggle. Direction matches App/Program.cs's sun angle (known to read well
         // against this camera's default framing).
         var furnaceIlluminant = SpectralDistribution.Constant(range, 1.0);
-        renderer.Scene.Lights.Add(
+        scene.Lights.Add(
             new DirectionalLight
             {
                 DirectionWorld = Vector3.Normalize(new Vector3(0.4f, 0.6f, 1f)),
@@ -228,7 +234,7 @@ public class Program
                 ? 1.0 / (maxRadianceXyzSeed.Y * apertureIrradianceFactorSeed)
                 : 1.0;
 
-        renderer.Camera.Lens = new ThinLensCamera(
+        camera.Lens = new ThinLensCamera(
             focalLengthMm: 24.0,
             fNumber: 1.4,
             // No dispersion: this is a materials-comparison diagnostic tool, not a
@@ -245,23 +251,25 @@ public class Program
             sensorNoiseAmount: 0.0,
             exposure: fixedExposure / Math.Pow(4 - 1.4, 2),
             toneMapper: ToneMapOperator.Aces
-        ).WithDepthOfField(
-            new DepthOfField(focusDistanceMm: renderer.Camera.WorldUnitsToMillimeters(1.0f))
-        );
+        ).WithDepthOfField(new DepthOfField(focusDistanceMm: camera.WorldUnitsToMillimeters(1.0f)));
 
         var halfWidth = (ColumnCount - 1) / 2f * Spacing + SphereScale;
         var halfHeight = (RowCount - 1) / 2f * Spacing + SphereScale;
-        var tanHalfFovY = MathF.Tan(renderer.Camera.FieldOfViewYRadians / 2f);
+        var tanHalfFovY = MathF.Tan(camera.FieldOfViewYRadians / 2f);
         var aspect = (float)renderer.Window.FramebufferSize.X / renderer.Window.FramebufferSize.Y;
         var distanceForHeight = halfHeight / tanHalfFovY;
         var distanceForWidth = halfWidth / (tanHalfFovY * aspect);
         var cameraDistance = MathF.Max(distanceForHeight, distanceForWidth) * 1.15f;
 
         _cameraController = new TurntableCameraController(
-            renderer.Camera,
+            camera,
             target: Vector3.Zero,
             distanceWorld: cameraDistance
         );
+
+        var view = new View(renderer);
+        _view = view;
+        renderer.Frame += deltaTimeSeconds => view.Render(scene, camera, deltaTimeSeconds);
 
         // --- Environment: white furnace by default, EXR HDRI lazily on first 'E' toggle ---
         var whiteRgba = new byte[16 * 8 * 4];
@@ -282,13 +290,12 @@ public class Program
             // so this constant is rescaled by that same factor from its old 0.1).
             intensity: 10.5
         );
-        renderer.Scene.Environment = _environmentLight;
+        scene.Environment = _environmentLight;
 
         _input = new XInput2InputContext(renderer.Window);
 
         renderer.Window.Update += (double deltaTimeSeconds) =>
         {
-            renderer.Render(deltaTimeSeconds);
             _input.PollEvents();
 
             // Deferred to here (not run inline inside OnKeyDown), AND debounced by a

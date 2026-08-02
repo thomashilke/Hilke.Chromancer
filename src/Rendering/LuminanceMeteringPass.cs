@@ -6,10 +6,16 @@ namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// Meters <see cref="SpectralShadingPass"/>'s CIE XYZ output (published under
-/// <see cref="SpectralShadingPass.OutputKey"/>) and updates <see cref="Camera"/>.Lens's
-/// <c>Exposure</c> via <see cref="AutoExposure"/> before <see cref="CameraOpticsPass"/>/<see cref="SensorPass"/>
-/// reads it — the third stage <see cref="View"/> wires in between shading and resolve when
-/// constructed with an <see cref="Rendering.AutoExposure"/>.
+/// <see cref="SpectralShadingPass.OutputKey"/>) into <see cref="MeasuredLuminance"/> — the
+/// fourth of <see cref="View"/>'s four internal stages, run between
+/// <see cref="SpectralShadingPass"/> and <see cref="CameraOpticsPass"/>.
+///
+/// GL-bound metering only: this pass never touches a <see cref="Camera"/> or applies an
+/// exposure correction — that control-law decision belongs to <see cref="AutoExposure"/>,
+/// a client-owned controller (see its own doc comment, "similar to
+/// <see cref="TurntableCameraController"/>") driven from the caller's own per-frame update
+/// loop against <see cref="View.MeasuredSceneLuminance"/>, the value this pass produces
+/// republished on <see cref="View"/>.
 ///
 /// Metering technique: Reinhard et al. 2002's log-average ("key value") luminance, not a
 /// plain arithmetic mean — a scene where a bright sky fills most of the frame (as this
@@ -28,13 +34,11 @@ namespace Hilke.Chromancer.Rendering;
 /// resources" rule <see cref="SpectralShadingPass"/>/<see cref="CameraOpticsPass"/>/<see cref="SensorPass"/>
 /// follow.
 /// </summary>
-public sealed class AutoExposurePass : IRenderPass
+public sealed class LuminanceMeteringPass : IRenderPass
 {
     private const string ShaderRelativePath = "luminance_log.glsl";
 
     private readonly GL _gl;
-    private readonly Camera _camera;
-    private readonly AutoExposure _autoExposure;
     private readonly string _inputKey;
     private readonly Handle<GLShaderProgram> _program;
     private readonly GLVertexArray _vao;
@@ -43,11 +47,14 @@ public sealed class AutoExposurePass : IRenderPass
     private readonly int _width;
     private readonly int _height;
 
-    public AutoExposurePass(
+    /// <summary>This frame's metered scene-referred average luminance (CIE Y, before
+    /// exposure/tone mapping) — see this type's own doc comment for the metering
+    /// technique. 0 until the first <see cref="Execute"/> call.</summary>
+    public double MeasuredLuminance { get; private set; }
+
+    public LuminanceMeteringPass(
         GL gl,
         IShaderService shaders,
-        Camera camera,
-        AutoExposure autoExposure,
         int width,
         int height,
         string inputKey = SpectralShadingPass.OutputKey
@@ -55,8 +62,6 @@ public sealed class AutoExposurePass : IRenderPass
     {
         _gl = gl ?? throw new ArgumentNullException(nameof(gl));
         ArgumentNullException.ThrowIfNull(shaders);
-        _camera = camera ?? throw new ArgumentNullException(nameof(camera));
-        _autoExposure = autoExposure ?? throw new ArgumentNullException(nameof(autoExposure));
         _inputKey = inputKey ?? throw new ArgumentNullException(nameof(inputKey));
         if (width <= 0 || height <= 0)
             throw new ArgumentOutOfRangeException(
@@ -105,7 +110,7 @@ public sealed class AutoExposurePass : IRenderPass
         GLFramebuffer.BindDefault(gl);
     }
 
-    public string Name => "AutoExposure";
+    public string Name => "LuminanceMetering";
 
     public void Execute(in RenderPassContext context)
     {
@@ -127,15 +132,7 @@ public sealed class AutoExposurePass : IRenderPass
         var largestDimension = Math.Max(_width, _height);
         var smallestLevel = (int)Math.Floor(Math.Log2(Math.Max(largestDimension, 1)));
         var logAverageLuminance = _logLuminanceTexture.ReadRedTexel(smallestLevel);
-        var measuredLuminance = Math.Exp(logAverageLuminance);
-
-        var nextExposure = _autoExposure.NextExposure(
-            _camera.Lens.Exposure,
-            _camera.Lens.SensorExposureGain(),
-            measuredLuminance,
-            context.DeltaTimeSeconds
-        );
-        _camera.Lens = _camera.Lens.WithExposure(nextExposure);
+        MeasuredLuminance = Math.Exp(logAverageLuminance);
     }
 
     public void Dispose()

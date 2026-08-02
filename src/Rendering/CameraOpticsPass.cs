@@ -17,8 +17,8 @@ namespace Hilke.Chromancer.Rendering;
 ///
 /// Runs in two GL sub-stages, each its own fullscreen-triangle draw into its own off-screen,
 /// single-sample, non-MSAA target (no MSAA needed for a post-process reading an
-/// already-resolved input, same reasoning as <see cref="AutoExposurePass"/>'s log-luminance
-/// target):
+/// already-resolved input, same reasoning as <see cref="LuminanceMeteringPass"/>'s
+/// log-luminance target):
 /// <list type="number">
 /// <item>Stage A (<c>dispersion_vignette.glsl</c>): 3-tap red/green/blue dispersion sampling
 /// of <see cref="SpectralShadingPass.OutputKey"/> (see <see cref="ThinLensCamera.RadialMagnification"/>),
@@ -52,7 +52,6 @@ public sealed class CameraOpticsPass : IRenderPass
     private readonly GLVertexArray _vao;
     private readonly string _xyzInputKey;
     private readonly string _depthInputKey;
-    private readonly Camera _camera;
     private readonly Viewport _viewport;
 
     private readonly GLTexture _stageATexture;
@@ -63,7 +62,6 @@ public sealed class CameraOpticsPass : IRenderPass
     public CameraOpticsPass(
         GL gl,
         IShaderService shaders,
-        Camera camera,
         Viewport viewport,
         string xyzInputKey = SpectralShadingPass.OutputKey,
         string depthInputKey = SpectralShadingPass.DepthOutputKey
@@ -71,7 +69,6 @@ public sealed class CameraOpticsPass : IRenderPass
     {
         _gl = gl ?? throw new ArgumentNullException(nameof(gl));
         ArgumentNullException.ThrowIfNull(shaders);
-        _camera = camera ?? throw new ArgumentNullException(nameof(camera));
         _viewport = viewport;
         _xyzInputKey = xyzInputKey ?? throw new ArgumentNullException(nameof(xyzInputKey));
         _depthInputKey = depthInputKey ?? throw new ArgumentNullException(nameof(depthInputKey));
@@ -122,12 +119,13 @@ public sealed class CameraOpticsPass : IRenderPass
 
     public void Execute(in RenderPassContext context)
     {
+        var camera = context.Camera;
         var xyzTexture = context.GetInput<GLTexture>(_xyzInputKey);
         var depthTexture = context.GetInput<GLTexture>(_depthInputKey);
 
-        var (magR, magG, magB) = _camera.Lens.ChannelMagnification();
+        var (magR, magG, magB) = camera.Lens.ChannelMagnification();
         var aspect = _viewport.Height > 0 ? (float)_viewport.Width / _viewport.Height : 1f;
-        var halfFovY = _camera.FieldOfViewYRadians * 0.5f;
+        var halfFovY = camera.FieldOfViewYRadians * 0.5f;
 
         _stageAFramebuffer.Bind();
         _gl.Viewport(0, 0, (uint)_viewport.Width, (uint)_viewport.Height);
@@ -146,12 +144,12 @@ public sealed class CameraOpticsPass : IRenderPass
         _vao.Bind();
         _gl.DrawArrays(PrimitiveType.Triangles, 0, 3);
 
-        if (_camera.Lens.DepthOfField is { } dof)
+        if (camera.Lens.DepthOfField is { } dof)
         {
-            var apertureDiameterWorld = _camera.MillimetersToWorldUnits(
-                _camera.Lens.ApertureDiameterMm
+            var apertureDiameterWorld = camera.MillimetersToWorldUnits(
+                camera.Lens.ApertureDiameterMm
             );
-            var focusDistanceWorld = _camera.MillimetersToWorldUnits(dof.FocusDistanceMm);
+            var focusDistanceWorld = camera.MillimetersToWorldUnits(dof.FocusDistanceMm);
 
             _outputFramebuffer.Bind();
             _gl.Viewport(0, 0, (uint)_viewport.Width, (uint)_viewport.Height);
@@ -162,8 +160,8 @@ public sealed class CameraOpticsPass : IRenderPass
             bokehProgram.SetUniform("uSceneColor", 0);
             depthTexture.Bind(TextureUnit.Texture1);
             bokehProgram.SetUniform("uDepth", 1);
-            bokehProgram.SetUniform("uNear", _camera.NearPlane);
-            bokehProgram.SetUniform("uFar", _camera.FarPlane);
+            bokehProgram.SetUniform("uNear", camera.NearPlane);
+            bokehProgram.SetUniform("uFar", camera.FarPlane);
             bokehProgram.SetUniform("uHalfFovYRadians", halfFovY);
             bokehProgram.SetUniform("uApertureDiameterWorld", apertureDiameterWorld);
             bokehProgram.SetUniform("uFocusDistanceWorld", focusDistanceWorld);

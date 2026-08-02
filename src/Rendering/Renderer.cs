@@ -9,54 +9,55 @@ using Silk.NET.Windowing;
 namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
-/// The client-facing entry point into the spectral renderer: the one thing a caller
-/// instantiates to get a window, a GL context, and a scene it can describe by intent —
-/// environment (<see cref="Environment"/>), camera (<see cref="Camera"/>, reasonable
-/// defaults already applied), and content (<see cref="AddMeshFromFile"/>/
-/// <see cref="AddSphere"/>, named by resource path or procedural shape, never by manually
-/// wiring an <c>AssetManager</c>, mesh importer, or material family) — then drive with
-/// <see cref="Run"/>. Every low-level manager/service this used to take (<c>AssetManager</c>,
-/// <c>AtmosphereGpuBaker</c>, ...) is owned internally; a caller never constructs one
-/// directly. Also owns window creation and OpenGL context setup itself (previously a
-/// separate <c>RenderHost</c> type) — a second class whose only job was "create the window,
-/// forward its frame/closing events" stopped earning its keep once nothing else needed to
-/// sit between window creation and this renderer's own setup.
+/// The client-facing entry point into the spectral renderer's *resources*: the window, the
+/// OpenGL context, hot-reloaded shader/mesh/texture loading, and factory methods for
+/// content (<see cref="AddMeshFromFile"/>/<see cref="AddSphere"/>, materials
+/// (<see cref="CreateLambertianMaterial"/>/<see cref="CreateMetallicRoughnessMaterial"/>) and
+/// environments (<see cref="CreateEnvironment"/>) — named by resource path or procedural
+/// shape/intent, never by manually wiring an <c>AssetManager</c>, mesh importer, or material
+/// family. Also owns window creation and OpenGL context setup itself.
 ///
-/// There is no separate general-purpose multi-pass pipeline here either: a frame is exactly
-/// "run <see cref="View"/>" — <see cref="View"/> already sequences its own fixed four
-/// internal stages (shading, auto-exposure, optics, sensor resolve), so a caller-visible
-/// ordered pass list one level up would just be indirection around a list of one.
+/// Deliberately does **not** own a <see cref="Rendering.Scene"/>, a <see cref="Rendering.Camera"/>,
+/// or a <see cref="View"/>: those three are a separate, independent concern —
+/// <see cref="Rendering.Scene"/> is *what* is displayed (entities/lights, and — looking
+/// ahead — the geometric bookkeeping that belongs with them: frustum culling, cascaded
+/// shadow-map projections, ...); <see cref="Rendering.Camera"/> is a plain, GL-free value
+/// object nobody in particular owns (construct one with <see cref="Camera.CreateDefault"/>);
+/// <see cref="View"/> is *how* a <see cref="Rendering.Scene"/> becomes pixels through a
+/// <see cref="Rendering.Camera"/> into a <see cref="Viewport"/>. A caller constructs all
+/// three explicitly (see <see cref="CreateScene"/> and <see cref="View"/>'s own
+/// constructor) and decides what to render, and through which view(s), from a
+/// <see cref="Frame"/> handler — this renderer only supplies the resources they're built
+/// from and the per-tick signal to run them.
 ///
-/// Deliberately does NOT own scene navigation (<see cref="TurntableCameraController"/>,
-/// arrow-key sun stepping, ...) — those are interactive, application-specific concerns the
-/// caller is better placed to own; see <c>App.Program</c> for the reference wiring around a
+/// Also does NOT own scene navigation (<see cref="TurntableCameraController"/>, arrow-key
+/// sun stepping, ...) — those are interactive, application-specific concerns the caller is
+/// better placed to own; see <c>App.Program</c> for the reference wiring around a
 /// <see cref="Renderer"/>.
 ///
 /// Lifecycle: construction creates the window immediately, but the GL context (and
-/// everything that depends on it — <see cref="Gl"/>, <see cref="ShaderService"/>,
-/// <see cref="Environment"/>) only exists once the windowing library has realized the
-/// native window, signaled by <see cref="Loaded"/>. Populate <see cref="Scene"/>/
-/// <see cref="Camera"/>/<see cref="Environment"/> from a <see cref="Loaded"/> handler, then
-/// call <see cref="Run"/> to block on the window's event/frame loop. <see cref="Closing"/>
-/// fires once, while the GL context is still alive but about to be torn down — the correct
-/// point for a caller to release any of its own GL-owned resources this renderer doesn't
-/// already own (e.g. a hand-built <see cref="EnvironmentLight"/> that bypasses
-/// <see cref="RendererEnvironment"/>); this renderer's own resources are released
-/// automatically at that same point.
+/// everything that depends on it — <see cref="Gl"/>, <see cref="ShaderService"/>) only
+/// exists once the windowing library has realized the native window, signaled by
+/// <see cref="Loaded"/>. Build a <see cref="Rendering.Scene"/>/<see cref="Rendering.Camera"/>/
+/// <see cref="View"/>/<see cref="RendererEnvironment"/> from a <see cref="Loaded"/> handler.
+/// Every render tick this fires <see cref="Frame"/> (run your <see cref="View"/>(s) here),
+/// then <see cref="Overlay"/> — the last opportunity to draw on top of the resolved frame
+/// before Silk.NET presents it, e.g. an ImGui debug window (see <c>App.Program</c> for a
+/// worked example). Call <see cref="Run"/> to block on the window's event/frame loop.
+/// <see cref="Closing"/> fires once, while the GL context is still alive but about to be
+/// torn down — the point for a caller to release every GL-owned resource it built itself
+/// (every <see cref="View"/>, every <see cref="RendererEnvironment"/>, ...); this renderer's
+/// own resources (shader service, the shared procedural sphere mesh) are released
+/// automatically immediately before that.
 /// </summary>
 public sealed class Renderer : IDisposable
 {
     private readonly string _shadersDirectory;
-    private readonly Viewport? _requestedViewport;
-    private readonly bool _autoExposureEnabled;
 
-    private int _framebufferWidth;
-    private int _framebufferHeight;
     private bool _disposed;
 
     private AssetManager? _assets;
     private ShaderService? _shaderService;
-    private View? _view;
 
     private GLMesh? _unitSphereMesh;
     private MeshAssetImporter? _meshImporter;
@@ -72,84 +73,63 @@ public sealed class Renderer : IDisposable
     /// <summary>Loads GLSL shader programs by relative path — the seam for building a
     /// custom <see cref="IMaterialFamily{TParameters}"/> beyond
     /// <see cref="CreateLambertianMaterial"/>/<see cref="CreateMetallicRoughnessMaterial"/>
-    /// (e.g. <c>FurnaceTest.Program</c>'s own material grid). Only valid after
-    /// <see cref="Loaded"/> has fired — <see langword="null"/> before then.</summary>
+    /// (e.g. <c>FurnaceTest.Program</c>'s own material grid), or for constructing a
+    /// <see cref="View"/> directly. Only valid after <see cref="Loaded"/> has fired —
+    /// <see langword="null"/> before then.</summary>
     public IShaderService? ShaderService => _shaderService;
 
-    /// <summary>The spectral sampling grid every material's spectral parameters and every
-    /// light's illuminant must share — see <see cref="Rendering.Scene.Range"/>.</summary>
+    /// <summary>The spectral sampling grid every <see cref="Rendering.Scene"/> this renderer
+    /// creates, every material, and every light's illuminant must share.</summary>
     public SpectralRange Range { get; }
 
     /// <summary>The CIE standard-observer curve this renderer integrates spectral radiance
     /// against for display — see <see cref="Rendering.Scene"/>'s doc comment for why this
-    /// lives on the renderer/view side rather than on <see cref="Scene"/> itself.</summary>
+    /// lives on the renderer/view side rather than on <see cref="Rendering.Scene"/> itself.</summary>
     public ColorMatchingFunctions ColorMatchingFunctions { get; }
 
-    /// <summary>The entity/light graph <see cref="AddMeshFromFile"/>/<see cref="AddSphere"/>
-    /// populate and <see cref="Environment"/> lights. Exposed directly (not hidden behind
-    /// more facade methods) since it is already GL-free plain data — see
-    /// <see cref="Rendering.Scene"/>'s own doc comment.</summary>
-    public Scene Scene { get; }
-
-    /// <summary>The active camera, constructed with reasonable defaults (50mm f/2.8 lens,
-    /// N-BK7 glass, ACES tone mapping) — mutate <see cref="Rendering.Camera.Transform"/>/
-    /// <see cref="Rendering.Camera.Lens"/> directly, or drive it with a
-    /// <see cref="TurntableCameraController"/> the caller owns.</summary>
-    public Camera Camera { get; }
-
-    /// <summary>What lights the scene from the outside — clear sky or image-based
-    /// lighting. See <see cref="RendererEnvironment"/>. Only valid after <see cref="Loaded"/>
-    /// has fired — <see langword="null"/> before then.</summary>
-    public RendererEnvironment? Environment { get; private set; }
-
     /// <summary>Fires once, after the GL context is created and this renderer has finished
-    /// its own internal setup (<see cref="Gl"/>, <see cref="ShaderService"/>,
-    /// <see cref="Environment"/> all non-null) — the right place for a caller to populate
-    /// <see cref="Environment"/>/<see cref="Scene"/>/<see cref="Camera"/> and wire input,
-    /// before the first frame renders.</summary>
+    /// its own internal setup (<see cref="Gl"/>/<see cref="ShaderService"/> both non-null) —
+    /// the right place for a caller to build its <see cref="Rendering.Scene"/>/
+    /// <see cref="Rendering.Camera"/>/<see cref="View"/>/<see cref="RendererEnvironment"/>
+    /// and wire input, before the first frame renders.</summary>
     public event Action? Loaded;
 
     /// <summary>Fires once, while the window is about to close but its native GL context is
-    /// still alive — the correct point for a caller to release any GL-owned resources it
-    /// built itself outside this renderer's own facade methods. This renderer's own
-    /// resources (<see cref="View"/>, <see cref="Environment"/>, <see cref="ShaderService"/>,
-    /// the shared procedural sphere mesh) are already released by the time this fires.</summary>
+    /// still alive — the correct point for a caller to release every GL-owned resource it
+    /// built itself (<see cref="View"/>, <see cref="RendererEnvironment"/>, ...). This
+    /// renderer's own resources (shader service, the shared procedural sphere mesh) are
+    /// already released by the time this fires.</summary>
     public event Action? Closing;
+
+    /// <summary>Fires once per render tick, after pending asset hot-reloads have been
+    /// drained and before <see cref="Overlay"/> — run your <see cref="View"/>(s) here (e.g.
+    /// <c>view.Render(scene, camera, deltaTimeSeconds)</c>), with <paramref name="deltaTimeSeconds"/>
+    /// (this handler's sole parameter) forwarded straight through. Nothing runs
+    /// automatically: a caller with no <see cref="Frame"/> handler gets a window that never
+    /// draws anything.</summary>
+    public event Action<double>? Frame;
+
+    /// <summary>Fires once per render tick, immediately after <see cref="Frame"/> — the last
+    /// opportunity to draw on top of the default framebuffer before Silk.NET presents it
+    /// (e.g. an immediate-mode UI overlay). Optional; most scenes need only
+    /// <see cref="Frame"/>.</summary>
+    public event Action<double>? Overlay;
 
     /// <param name="options">Window/GL-context creation options, forwarded verbatim to
     /// Silk.NET's windowing layer.</param>
     /// <param name="shadersDirectory">Directory <c>.glsl</c> shader paths resolve against
     /// (e.g. <c>assets/shaders</c>) — the same directory every material/pass loads its
     /// shader from, and where hot-reload watches for edits.</param>
-    /// <param name="range">The spectral sampling grid for this renderer's whole scene.
-    /// Defaults to <see cref="SpectralRange.Default"/> (the visible spectrum, 32 bands).</param>
-    /// <param name="viewport">The framebuffer sub-rectangle rendered into. Defaults to the
-    /// window's full framebuffer size (resolved once <see cref="Loaded"/> fires). Fixed for
-    /// this renderer's lifetime — see <see cref="View"/>'s doc comment on why it has no
-    /// resize hook yet.</param>
-    /// <param name="autoExposureEnabled">Whether <see cref="Camera"/>'s exposure is
-    /// continuously metered and adjusted toward a standard 18%-gray target (see
-    /// <see cref="AutoExposure"/>) — the reasonable default for an interactive scene whose
-    /// brightness isn't known ahead of time. Disable it for a scene that seeds its own fixed
-    /// exposure instead (e.g. a controlled comparison/diagnostic tool, where a continuously
-    /// adapting exposure would mask the differences being compared).</param>
-    public Renderer(
-        WindowOptions options,
-        string shadersDirectory,
-        SpectralRange? range = null,
-        Viewport? viewport = null,
-        bool autoExposureEnabled = true
-    )
+    /// <param name="range">The spectral sampling grid for every <see cref="Rendering.Scene"/>
+    /// this renderer creates. Defaults to <see cref="SpectralRange.Default"/> (the visible
+    /// spectrum, 32 bands).</param>
+    public Renderer(WindowOptions options, string shadersDirectory, SpectralRange? range = null)
     {
         ArgumentNullException.ThrowIfNull(shadersDirectory);
         _shadersDirectory = shadersDirectory;
-        _requestedViewport = viewport;
-        _autoExposureEnabled = autoExposureEnabled;
 
         Range = range ?? SpectralRange.Default;
         ColorMatchingFunctions = CieObserver.Resample(Range);
-        Scene = new Scene(Range);
-        Camera = CreateDefaultCamera();
 
         Silk.NET.Windowing.Sdl.SdlWindowing.RegisterPlatform();
         Silk.NET.Windowing.Sdl.SdlWindowing.Use();
@@ -161,34 +141,9 @@ public sealed class Renderer : IDisposable
         Window.Closing += OnWindowClosing;
     }
 
-    private static Camera CreateDefaultCamera() =>
-        new(
-            new ThinLensCamera(
-                focalLengthMm: 50.0,
-                fNumber: 2.8,
-                dispersion: SellmeierGlass.NBk7,
-                sensorNoiseAmount: 0.01,
-                toneMapper: ToneMapOperator.Aces
-            )
-        );
-
-    private static AutoExposure CreateDefaultAutoExposure() =>
-        new(
-            new PidController(
-                proportionalGain: 0.03,
-                integralGain: 0.005,
-                derivativeGain: 0.0,
-                outputMin: -0.5,
-                outputMax: 0.5
-            ),
-            targetLuminance: 0.18 * 1.5
-        );
-
     private void OnWindowLoad()
     {
         Gl = Window.CreateOpenGL();
-        _framebufferWidth = Window.FramebufferSize.X;
-        _framebufferHeight = Window.FramebufferSize.Y;
 
         _assets = new AssetManager();
         _assets.AssetReloaded += path => Console.WriteLine($"[hot-reload] reloaded: {path}");
@@ -197,50 +152,25 @@ public sealed class Renderer : IDisposable
 
         _shaderService = new ShaderService(Gl, _assets, _shadersDirectory);
 
-        var viewport =
-            _requestedViewport ?? new Viewport(0, 0, _framebufferWidth, _framebufferHeight);
-        _view = new View(
-            Gl,
-            _shaderService,
-            Scene,
-            Camera,
-            viewport,
-            ColorMatchingFunctions,
-            _autoExposureEnabled ? CreateDefaultAutoExposure() : null
-        );
-
-        Environment = new RendererEnvironment(
-            Gl,
-            _shaderService,
-            _assets,
-            _shadersDirectory,
-            Scene,
-            Range,
-            ColorMatchingFunctions,
-            GetOrCreateUnitSphereMesh
-        );
-
         Loaded?.Invoke();
     }
 
     private void OnWindowRender(double deltaTimeSeconds)
     {
-        if (Gl is null || _view is null)
+        if (Gl is null)
             return;
 
-        var context = new RenderPassContext(
-            Gl,
-            _framebufferWidth,
-            _framebufferHeight,
-            deltaTimeSeconds
-        );
-        _view.Execute(context);
+        // Resource bookkeeping is this renderer's own responsibility -- drain any pending
+        // hot-reloads (re-running importer code, re-uploading to GL) before anything this
+        // frame reads the resources they replace.
+        _assets?.ProcessPendingReloads();
+
+        Frame?.Invoke(deltaTimeSeconds);
+        Overlay?.Invoke(deltaTimeSeconds);
     }
 
     private void OnFramebufferResize(Vector2D<int> size)
     {
-        _framebufferWidth = size.X;
-        _framebufferHeight = size.Y;
         Gl?.Viewport(0, 0, (uint)size.X, (uint)size.Y);
     }
 
@@ -249,8 +179,6 @@ public sealed class Renderer : IDisposable
     /// is still alive, then lets the caller release anything it built itself.</summary>
     private void OnWindowClosing()
     {
-        _view?.Dispose();
-        Environment?.Dispose();
         _shaderService?.Dispose();
         _unitSphereMesh?.Dispose();
 
@@ -266,6 +194,13 @@ public sealed class Renderer : IDisposable
             );
     }
 
+    /// <summary>A new, empty scene sharing this renderer's <see cref="Range"/> — the
+    /// independent "what is displayed" object <see cref="AddSphere"/>/
+    /// <see cref="AddMeshFromFile"/>/<see cref="CreateEnvironment"/> populate and a
+    /// <see cref="View"/> renders. GL-free; safe to call even before <see cref="Loaded"/>
+    /// fires.</summary>
+    public Scene CreateScene() => new(Range);
+
     private GLMesh GetOrCreateUnitSphereMesh()
     {
         EnsureLoaded();
@@ -279,33 +214,36 @@ public sealed class Renderer : IDisposable
         return _unitSphereMesh;
     }
 
-    /// <summary>Adds a procedural unit-radius sphere entity, sharing one lazily-built mesh
-    /// across every call (spheres are cheap, identical geometry — no reason to duplicate
-    /// the GPU buffers). <paramref name="transform"/> defaults to the origin at unit scale
-    /// when omitted.</summary>
-    public SceneEntity AddSphere(IMaterial material, Transform? transform = null)
+    /// <summary>Adds a procedural unit-radius sphere entity to <paramref name="scene"/>,
+    /// sharing one lazily-built mesh across every call to this method on this renderer
+    /// (spheres are cheap, identical geometry — no reason to duplicate the GPU buffers).
+    /// <paramref name="transform"/> defaults to the origin at unit scale when omitted.</summary>
+    public SceneEntity AddSphere(Scene scene, IMaterial material, Transform? transform = null)
     {
+        ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(material);
 
         var entity = new SceneEntity(GetOrCreateUnitSphereMesh(), material);
         if (transform is not null)
             entity.Transform = transform;
 
-        Scene.Entities.Add(entity);
+        scene.Entities.Add(entity);
         return entity;
     }
 
-    /// <summary>Adds an entity whose mesh is imported from a 3D model file at
-    /// <paramref name="absolutePath"/> (any format <c>Assimp</c> reads — see
+    /// <summary>Adds an entity to <paramref name="scene"/> whose mesh is imported from a 3D
+    /// model file at <paramref name="absolutePath"/> (any format <c>Assimp</c> reads — see
     /// <c>AssimpMeshSource</c>), hot-reload-tracked like every other asset this renderer
     /// loads. <paramref name="transform"/> defaults to the origin at unit scale when
     /// omitted.</summary>
     public SceneEntity AddMeshFromFile(
+        Scene scene,
         string absolutePath,
         IMaterial material,
         Transform? transform = null
     )
     {
+        ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(absolutePath);
         ArgumentNullException.ThrowIfNull(material);
         EnsureLoaded();
@@ -317,7 +255,7 @@ public sealed class Renderer : IDisposable
         if (transform is not null)
             entity.Transform = transform;
 
-        Scene.Entities.Add(entity);
+        scene.Entities.Add(entity);
         return entity;
     }
 
@@ -384,15 +322,28 @@ public sealed class Renderer : IDisposable
     public SpectralDistribution ConstantReflectance(double value) =>
         SpectralDistribution.Constant(Range, value);
 
-    /// <summary>Call once per frame (e.g. from <c>Window.Update</c>) with the frame's delta
-    /// time: drains pending hot-reloads and lets <see cref="Environment"/> rebake anything
-    /// time-throttled (e.g. the ambient IBL term after the sun moves). Does not itself issue
-    /// any GL draw calls — those run once per <c>Window.Render</c> tick automatically, which
-    /// requires no further action from the caller.</summary>
-    public void Render(double deltaTimeSeconds)
+    /// <summary>Builds a <see cref="RendererEnvironment"/> bound to <paramref name="scene"/>
+    /// — the declarative surface for lighting <paramref name="scene"/> from the outside
+    /// (clear sky or image-based lighting; see <see cref="RendererEnvironment"/>'s own doc
+    /// comment). A renderer may build more than one, each bound to a different
+    /// <see cref="Rendering.Scene"/>; the caller owns the result and must
+    /// <see cref="IDisposable.Dispose"/> it (typically from a <see cref="Closing"/>
+    /// handler).</summary>
+    public RendererEnvironment CreateEnvironment(Scene scene)
     {
-        _assets?.ProcessPendingReloads();
-        Environment?.Update(deltaTimeSeconds);
+        ArgumentNullException.ThrowIfNull(scene);
+        EnsureLoaded();
+
+        return new RendererEnvironment(
+            Gl!,
+            _shaderService!,
+            _assets!,
+            _shadersDirectory,
+            scene,
+            Range,
+            ColorMatchingFunctions,
+            GetOrCreateUnitSphereMesh
+        );
     }
 
     /// <summary>Blocks, running the window's event/frame loop until it is closed.</summary>

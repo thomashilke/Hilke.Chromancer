@@ -1,103 +1,143 @@
 using System;
-using Hilke.Chromancer.Spectral;
 using Silk.NET.OpenGL;
 
 namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
-/// Renders one <see cref="Hilke.Chromancer.Rendering.Scene"/> through one <see cref="Hilke.Chromancer.Rendering.Camera"/> into
-/// one <see cref="Hilke.Chromancer.Rendering.Viewport"/>-sized sub-rectangle of the default framebuffer.
-/// Internally *is* the spectral pipeline (<see cref="SpectralShadingPass"/>, optionally
-/// <see cref="AutoExposurePass"/>, then <see cref="CameraOpticsPass"/>/<see cref="SensorPass"/>)
-/// — <see cref="Execute"/> just runs each stage in order against the same
-/// <see cref="RenderPassContext"/>. This *is* the renderer's whole per-frame pass
-/// sequence — <see cref="Renderer"/> runs one <see cref="View"/> directly each frame, no
-/// general-purpose multi-pass pipeline sits above it. Implements <see cref="IRenderPass"/>
-/// only for the shared "one stage: name + execute + dispose" shape, not for insertion into
-/// any pass list.
+/// Turns a <see cref="Hilke.Chromancer.Rendering.Scene"/> into pixels: renders it through a
+/// <see cref="Hilke.Chromancer.Rendering.Camera"/> into one
+/// <see cref="Hilke.Chromancer.Rendering.Viewport"/>-sized sub-rectangle of the default
+/// framebuffer. Internally *is* the spectral pipeline (<see cref="SpectralShadingPass"/>,
+/// <see cref="LuminanceMeteringPass"/>, then <see cref="CameraOpticsPass"/>/
+/// <see cref="SensorPass"/>) — <see cref="Render"/> builds one <see cref="RenderPassContext"/>
+/// per call and threads it through each stage in order; callers never construct or see a
+/// <see cref="RenderPassContext"/> themselves, that plumbing is entirely this type's own
+/// implementation detail.
+///
+/// This is the "how a scene becomes pixels" seam <see cref="Hilke.Chromancer.Rendering.Renderer"/>
+/// deliberately stays out of: <see cref="Hilke.Chromancer.Rendering.Renderer"/> only manages
+/// resources/context (window, GL, asset/shader loading) and fires <see cref="Renderer.Frame"/>
+/// once per render tick; it is the caller's own <see cref="Renderer.Frame"/> handler that
+/// decides which <see cref="View"/>(s) to run against which <see cref="Scene"/>/
+/// <see cref="Camera"/> — e.g. a future split view or picture-in-picture would just be one
+/// <see cref="View"/> instance rendering two <see cref="Scene"/>/<see cref="Camera"/> pairs
+/// into two <see cref="Viewport"/>s, called from the same handler.
+///
+/// Deliberately does *not* bind a <see cref="Scene"/> or <see cref="Camera"/> at
+/// construction: both are supplied fresh to every <see cref="Render"/> call instead, so one
+/// <see cref="View"/> (and the GL resources it owns below) can render whichever
+/// <see cref="Scene"/>/<see cref="Camera"/> pair the caller passes each frame — the caller
+/// already owns both (see <see cref="Renderer.CreateScene"/>/<see cref="Camera.CreateDefault"/>),
+/// so this <see cref="View"/> has no reason to hold a second reference to either.
 ///
 /// Owns the off-screen <see cref="RenderTarget"/> sized to <see cref="Viewport"/> — via
 /// <see cref="SpectralShadingPass"/>, which owns and disposes the target it is constructed
-/// with — and the two resolve shaders <see cref="CameraOpticsPass"/>/<see cref="SensorPass"/>
-/// load through the supplied <see cref="IShaderService"/>, the same loading path that used
-/// to be wired by hand in <c>Program.OnLoad</c>. <see cref="Hilke.Chromancer.Rendering.Scene"/>'s
-/// shading materials load their own shaders through that same <see cref="IShaderService"/>
-/// (see <see cref="IMaterialFamily{TParameters}"/>), so this pass never resolves a shading
-/// shader path itself.
+/// with — and the resolve/metering shaders <see cref="LuminanceMeteringPass"/>/
+/// <see cref="CameraOpticsPass"/>/<see cref="SensorPass"/> load through
+/// <paramref name="renderer"/>'s <see cref="IShaderService"/>.
+/// <see cref="Hilke.Chromancer.Rendering.Scene"/>'s shading materials load their own shaders
+/// through that same service (see <see cref="IMaterialFamily{TParameters}"/>), so this pass
+/// never resolves a shading shader path itself.
 ///
-/// <paramref name="autoExposure"/> is optional: supply one to have this <see cref="View"/>
-/// continuously meter its own rendered frame and drive <see cref="Camera"/>.Lens's exposure
-/// toward it every frame (see <see cref="AutoExposurePass"/>); omit it to keep whatever
-/// static <c>Camera.Lens.Exposure</c> the caller set once, unchanged (the pre-auto-exposure
-/// behavior — and what every existing test/call site that doesn't pass one still gets).
+/// This <see cref="View"/> always meters its own rendered frame (see
+/// <see cref="MeasuredSceneLuminance"/>) but never applies an exposure correction itself —
+/// driving <c>Camera.Lens.Exposure</c> toward that measurement is an <see cref="AutoExposure"/>
+/// controller's job, owned and driven by the caller (see <see cref="AutoExposure"/>'s own
+/// doc comment), the same way a <see cref="TurntableCameraController"/> drives
+/// <c>Camera.Transform</c>. A caller with no <see cref="AutoExposure"/> simply never reads
+/// <see cref="MeasuredSceneLuminance"/> and keeps whatever static <c>Camera.Lens.Exposure</c>
+/// it set.
 ///
 /// Fixed-size for now: <see cref="RenderTarget"/> has no <c>Resize</c> hook yet (see its own
-/// doc comment), so <see cref="Viewport"/> must not change after construction; wiring a
+/// doc comment), so <paramref name="viewport"/> must not change after construction; wiring a
 /// framebuffer-resize hook through here is real follow-up work, not part of this refactor.
 /// </summary>
-public sealed class View : IRenderPass
+public sealed class View : IDisposable
 {
+    private readonly GL _gl;
     private readonly SpectralShadingPass _shadingPass;
-    private readonly AutoExposurePass? _autoExposurePass;
+    private readonly LuminanceMeteringPass _meteringPass;
     private readonly CameraOpticsPass _cameraOpticsPass;
     private readonly SensorPass _sensorPass;
 
-    public Scene Scene { get; }
-    public Camera Camera { get; }
     public Viewport Viewport { get; }
 
-    public View(
-        GL gl,
-        IShaderService shaders,
-        Scene scene,
-        Camera camera,
-        Viewport viewport,
-        ColorMatchingFunctions cmf,
-        AutoExposure? autoExposure = null
-    )
-    {
-        ArgumentNullException.ThrowIfNull(gl);
-        ArgumentNullException.ThrowIfNull(shaders);
-        Scene = scene ?? throw new ArgumentNullException(nameof(scene));
-        Camera = camera ?? throw new ArgumentNullException(nameof(camera));
-        Viewport = viewport;
+    /// <summary>This <see cref="View"/>'s most recently rendered frame's metered
+    /// scene-referred average luminance (CIE Y, before exposure/tone mapping) — the raw
+    /// signal an <see cref="AutoExposure"/> controller consumes via
+    /// <see cref="AutoExposure.NextExposure"/>. Updated by every <see cref="Render"/> call;
+    /// 0 until the first one.</summary>
+    public double MeasuredSceneLuminance { get; private set; }
 
-        var target = new RenderTarget(gl, viewport.Width, viewport.Height);
-        _shadingPass = new SpectralShadingPass(gl, target, scene, camera, cmf);
-        _autoExposurePass = autoExposure is null
-            ? null
-            : new AutoExposurePass(
-                gl,
-                shaders,
-                camera,
-                autoExposure,
-                viewport.Width,
-                viewport.Height
+    /// <param name="renderer">Supplies the GL API instance, shader loading, and CIE
+    /// color-matching functions this view renders with — must have already fired
+    /// <see cref="Renderer.Loaded"/>.</param>
+    /// <param name="viewport">The framebuffer sub-rectangle rendered into. Defaults to
+    /// <paramref name="renderer"/>'s current window framebuffer size.</param>
+    public View(Renderer renderer, Viewport? viewport = null)
+    {
+        ArgumentNullException.ThrowIfNull(renderer);
+
+        if (renderer.Gl is not { } gl || renderer.ShaderService is not { } shaders)
+            throw new InvalidOperationException(
+                "Renderer.Loaded must have fired before constructing a View -- Gl/ShaderService "
+                    + "don't exist until the GL context does."
             );
-        _cameraOpticsPass = new CameraOpticsPass(gl, shaders, camera, viewport);
-        _sensorPass = new SensorPass(gl, shaders, camera, viewport);
+
+        _gl = gl;
+        Viewport =
+            viewport
+            ?? new Viewport(
+                0,
+                0,
+                renderer.Window.FramebufferSize.X,
+                renderer.Window.FramebufferSize.Y
+            );
+
+        var target = new RenderTarget(gl, Viewport.Width, Viewport.Height);
+        _shadingPass = new SpectralShadingPass(gl, target, renderer.ColorMatchingFunctions);
+        _meteringPass = new LuminanceMeteringPass(gl, shaders, Viewport.Width, Viewport.Height);
+        _cameraOpticsPass = new CameraOpticsPass(gl, shaders, Viewport);
+        _sensorPass = new SensorPass(gl, shaders, Viewport);
     }
 
-    public string Name => "View";
-
-    public void Execute(in RenderPassContext context)
+    /// <summary>Renders <paramref name="scene"/> through <paramref name="camera"/> into
+    /// <see cref="Viewport"/> for one frame: builds this call's own
+    /// <see cref="RenderPassContext"/> and threads it through this <see cref="View"/>'s
+    /// four fixed internal stages (shading, luminance metering, camera optics, sensor
+    /// resolve), then updates <see cref="MeasuredSceneLuminance"/> from the metering
+    /// stage's result. Call from a <see cref="Renderer.Frame"/> handler.</summary>
+    public void Render(Scene scene, Camera camera, double deltaTimeSeconds)
     {
+        ArgumentNullException.ThrowIfNull(scene);
+        ArgumentNullException.ThrowIfNull(camera);
+
+        var context = new RenderPassContext(
+            _gl,
+            scene,
+            camera,
+            Viewport.Width,
+            Viewport.Height,
+            deltaTimeSeconds
+        );
+
         _shadingPass.Execute(context);
-        _autoExposurePass?.Execute(context);
+        _meteringPass.Execute(context);
+        MeasuredSceneLuminance = _meteringPass.MeasuredLuminance;
         _cameraOpticsPass.Execute(context);
         _sensorPass.Execute(context);
     }
 
     /// <summary>Disposes the owned <see cref="SpectralShadingPass"/> (which in turn disposes
-    /// its <see cref="RenderTarget"/>), <see cref="AutoExposurePass"/> if present, and
+    /// its <see cref="RenderTarget"/>), <see cref="LuminanceMeteringPass"/>, and
     /// <see cref="CameraOpticsPass"/>/<see cref="SensorPass"/>. The shading shaders owned by
-    /// <see cref="Scene"/>'s materials and the resolve shaders owned by the
-    /// <see cref="IShaderService"/> passed to this <see cref="View"/> are not disposed here
-    /// — both are shared, longer-lived resources owned by whoever constructed them.</summary>
+    /// each rendered <see cref="Scene"/>'s materials and the resolve shaders owned by the
+    /// renderer's <see cref="IShaderService"/> are not disposed here — both are shared,
+    /// longer-lived resources this <see cref="View"/> never owned.</summary>
     public void Dispose()
     {
         _shadingPass.Dispose();
-        _autoExposurePass?.Dispose();
+        _meteringPass.Dispose();
         _cameraOpticsPass.Dispose();
         _sensorPass.Dispose();
     }
