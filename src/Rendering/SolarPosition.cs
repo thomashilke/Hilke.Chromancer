@@ -10,7 +10,7 @@ internal readonly record struct SolarAngles(double ElevationRadians, double Azim
 
 /// <summary>
 /// Pure-math, GL-free conversion from a "where on Earth, what time of day" description —
-/// the vocabulary <see cref="SceneEnvironment.SetClearSky"/> exposes — into the sun
+/// the vocabulary <see cref="ClearSkyEnvironment.SetSunPosition"/> exposes — into the sun
 /// elevation/azimuth pair <see cref="AtmosphereSunController"/> actually consumes.
 ///
 /// Deliberately a simplified equinox model (solar declination fixed at 0, i.e. the sun's

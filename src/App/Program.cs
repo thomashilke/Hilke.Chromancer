@@ -18,6 +18,7 @@ public class Program
     private static Renderer? _renderer;
     private static View? _view;
     private static Scene? _scene;
+    private static ClearSkyEnvironment? _environment;
     private static ImGuiController? _imGuiController;
     private static XInput2InputContext? _input;
     private static TurntableCameraController? _cameraController;
@@ -27,9 +28,9 @@ public class Program
 
     // Arrow-key sun control: Left/Right hold to sweep latitude continuously; Up/Down each
     // press steps time-of-day by half an hour. Both funnel through the exact same
-    // SceneEnvironment.SetClearSky(latitude, timeOfDay) call the initial OnLoad setup uses
-    // -- this app never computes a sun elevation/azimuth or direction vector itself; see
-    // SceneEnvironment's own doc comment for why that math stays entirely inside the
+    // ClearSkyEnvironment.SetSunPosition(latitude, timeOfDay) call the initial OnLoad setup
+    // uses -- this app never computes a sun elevation/azimuth or direction vector itself;
+    // see ClearSkyEnvironment's own doc comment for why that math stays entirely inside the
     // renderer (SolarPosition, the type that actually does it, isn't even visible
     // outside the Rendering assembly). Keyed by raw X11 keycode (the KeyDown/KeyUp event's
     // int scancode argument), not Silk.NET's Key enum: XInput2InputContext.HandleKeyboardEvent
@@ -66,7 +67,7 @@ public class Program
 
         // The one thing this app instantiates to get a window, a GL context, and resource
         // loading -- see Renderer's doc comment. The Scene/Camera/View it renders, and the
-        // SceneEnvironment that lights that scene (owned by the scene itself, see
+        // IEnvironment that lights that scene (owned by the scene itself, see
         // Scene.Environment), are this app's own responsibility, built from OnLoad below.
         var renderer = new Renderer(options, shadersDir);
         _renderer = renderer;
@@ -81,7 +82,7 @@ public class Program
     /// <summary>Fires while the window is about to close but the GL context is still
     /// alive -- releases every GL-owned resource this app built itself outside
     /// <see cref="Renderer"/>'s own facade methods (<see cref="View"/>, the scene's own
-    /// <see cref="SceneEnvironment"/> (<see cref="Scene.Environment"/>), the ImGui overlay
+    /// <see cref="IEnvironment"/> (<see cref="Scene.Environment"/>), the ImGui overlay
     /// controller). <see cref="Renderer"/> already disposes its own resources (shader
     /// service, shared sphere mesh, ...) at this same point.</summary>
     private static void OnClosing()
@@ -100,17 +101,24 @@ public class Program
         _scene = scene;
         var camera = Camera.CreateDefault();
 
-        var environment = renderer.CreateEnvironment(scene);
-
         // Physically-based clear-sky (S. Hillaire, EGSR 2020), sun placed from latitude +
-        // time of day alone -- see SceneEnvironment.SetClearSky's doc comment.
+        // time of day alone -- see ClearSkyEnvironment's own doc comment.
         // _latitudeDegrees/_timeOfDayHours are already seeded to their Initial* constants
         // via field initializers, so this matches the arrow-key state below exactly.
-        environment.SetClearSky(latitudeDegrees: _latitudeDegrees, timeOfDayHours: _timeOfDayHours);
+        var environment = renderer.CreateClearSkyEnvironment(_latitudeDegrees, _timeOfDayHours);
+        _environment = environment;
+
+        // IEnvironment never touches a Scene itself (see its own doc comment) -- attaching
+        // it here is all this app does. Scene.Environment's setter pulls SkyEntity into
+        // Entities transparently (see Scene's own doc comment); AmbientLight/Sun need no
+        // copying at all -- consumers read them straight off scene.Environment. Moving the
+        // sun (StepTimeOfDay/the latitude drag below, via SetSunPosition) mutates them in
+        // place, so there is nothing here that can ever go stale.
+        scene.Environment = environment;
 
         var reflectance = renderer.ConstantReflectance(0.6);
         var lambertian = renderer.CreateLambertianMaterial(reflectance);
-        renderer.AddSphere(scene, lambertian);
+        scene.Entities.Add(new SceneGeometry(renderer.CreateSphereMesh(), lambertian));
 
         // Gold's measured normal-incidence reflectance (F0), linear light -- the widely
         // cited RGB approximation from Real-Time Rendering 4th ed.'s metal F0 table.
@@ -121,17 +129,22 @@ public class Program
             roughness: 0.2
         );
 
-        /*renderer.AddMeshFromFile(
-            scene,
-            Path.Combine(meshesDir, "tool.stl"),
-            gold,
-            new Transform { Scale = new Vector3(0.05f, 0.05f, 0.05f) }
-            );*/
+        /*scene.Entities.Add(
+            new SceneEntity(renderer.CreateMeshFromFile(Path.Combine(meshesDir, "tool.stl")), gold)
+            {
+                Transform = new Transform { Scale = new Vector3(0.05f, 0.05f, 0.05f) },
+            }
+        );*/
 
-        renderer.AddSphere(
-            scene,
-            gold,
-            new Transform { Position = new Vector3(1.2f, 0f, 0f), Scale = new Vector3(0.4f) }
+        scene.Entities.Add(
+            new SceneGeometry(renderer.CreateSphereMesh(), gold)
+            {
+                Transform = new Transform
+                {
+                    Position = new Vector3(1.2f, 0f, 0f),
+                    Scale = new Vector3(0.4f),
+                },
+            }
         );
 
         var orenNayar = renderer.CreateMetallicRoughnessMaterial(
@@ -140,10 +153,15 @@ public class Program
             roughness: 0.9,
             facets: MicrofacetReflectanceType.Lambertian
         );
-        renderer.AddSphere(
-            scene,
-            orenNayar,
-            new Transform { Position = new Vector3(-1.2f, 0f, 0f), Scale = new Vector3(0.4f) }
+        scene.Entities.Add(
+            new SceneGeometry(renderer.CreateSphereMesh(), orenNayar)
+            {
+                Transform = new Transform
+                {
+                    Position = new Vector3(-1.2f, 0f, 0f),
+                    Scale = new Vector3(0.4f),
+                },
+            }
         );
 
         // Camera navigation stays this app's own responsibility -- see Renderer's doc
@@ -237,7 +255,7 @@ public class Program
             if (latitudeDelta != 0.0)
             {
                 _latitudeDegrees = Math.Clamp(_latitudeDegrees + latitudeDelta, -90.0, 90.0);
-                environment.SetClearSky(_latitudeDegrees, _timeOfDayHours);
+                environment.SetSunPosition(_latitudeDegrees, _timeOfDayHours);
             }
         };
 
@@ -272,18 +290,18 @@ public class Program
     }
 
     /// <summary>Steps the live time-of-day state by <paramref name="deltaHours"/> (wrapping
-    /// into [0, 24)) and re-applies it through <see cref="SceneEnvironment.SetClearSky"/>
+    /// into [0, 24)) and re-applies it through <see cref="ClearSkyEnvironment.SetSunPosition"/>
     /// alongside the current Left/Right-controlled latitude -- see the field/const block
     /// above for the two controls' split. Fires once per physical Up/Down keydown
     /// (including OS auto-repeat while held, giving a "hold to fast-forward through the
     /// day" feel).</summary>
     private static void StepTimeOfDay(double deltaHours)
     {
-        if (_scene?.Environment is not { } environment)
+        if (_environment is not { } environment)
             return;
 
         _timeOfDayHours = ((_timeOfDayHours + deltaHours) % 24.0 + 24.0) % 24.0;
-        environment.SetClearSky(_latitudeDegrees, _timeOfDayHours);
+        environment.SetSunPosition(_latitudeDegrees, _timeOfDayHours);
     }
 
     private static void OnKeyDown(IKeyboard keyboard, Key key, int scancode)

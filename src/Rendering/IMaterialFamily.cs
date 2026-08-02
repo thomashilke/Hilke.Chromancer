@@ -8,7 +8,7 @@ namespace Hilke.Chromancer.Rendering;
 /// layers, ... are the planned next ones, see <c>src/Materials</c>) paired with
 /// the dedicated fragment shader that implements its BRDF. A family is shared: one instance
 /// loads (and hot-reload-tracks) one <see cref="Program"/> via <see cref="IShaderService"/>,
-/// and every <see cref="SceneEntity"/> using that family draws through the same loaded
+/// and every <see cref="SceneGeometry"/> using that family draws through the same loaded
 /// shader. What varies per entity is <typeparamref name="TParameters"/> — the family's own
 /// GL-free parameter type (e.g. <see cref="LambertianMaterial.Parameters"/>'s single
 /// reflectance) — one *instance* of which each entity supplies via
@@ -27,8 +27,8 @@ namespace Hilke.Chromancer.Rendering;
 /// any family whose BRDF depends on view direction), and the image-based-lighting globals
 /// <c>uEnvironmentIrradiance</c>/<c>uEnvironmentRadiance</c>/<c>uHasEnvironment</c>/
 /// <c>uEnvironmentIntensity</c>/<c>uEnvironmentMaxLod</c>/<c>uEnvironmentIlluminant</c>
-/// (<see cref="Scene.AmbientLight"/>,
-/// always uploaded — <c>uHasEnvironment</c> is 0 when <see cref="Scene.AmbientLight"/> is
+/// (read from <c>Scene.Environment?.AmbientLight</c>),
+/// always uploaded — <c>uHasEnvironment</c> is 0 when <c>Scene.Environment?.AmbientLight</c> is
 /// null, so a shader that doesn't declare the rest is unaffected; <c>GetUniformLocation</c>
 /// returning -1 for an undeclared name makes uploading them unconditionally safe). See
 /// <c>assets/shaders/lambertian.glsl</c> and <c>assets/shaders/metallic_roughness.glsl</c>

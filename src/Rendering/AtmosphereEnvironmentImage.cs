@@ -10,7 +10,7 @@ namespace Hilke.Chromancer.Rendering;
 /// Bakes a <see cref="ClearSkyAtmosphere"/> into an in-memory equirectangular
 /// <see cref="HdrImage"/> usable as an <see cref="EnvironmentLight"/> source (via
 /// <see cref="EnvironmentMapAssetImporter.BuildFromImage(Assets.HdrImage)"/>) -- so
-/// <see cref="Scene.AmbientLight"/>'s diffuse/specular IBL (the ambient tint every
+/// <c>Scene.Environment?.AmbientLight</c>'s diffuse/specular IBL (the ambient tint every
 /// Lambertian/metallic-roughness surface picks up: sky-blue from above, ground-brown from
 /// below) reflects the actual procedural sky instead of an unrelated photograph.
 ///

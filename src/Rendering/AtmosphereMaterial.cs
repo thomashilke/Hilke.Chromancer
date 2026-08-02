@@ -46,7 +46,7 @@ public sealed class AtmosphereMaterial : IMaterialFamily<AtmosphereMaterial.Para
         in Parameters parameters
     )
     {
-        // Texture0/Texture1 are already claimed by Scene.AmbientLight's IBL globals (see
+        // Texture0/Texture1 are already claimed by Scene.Environment's AmbientLight IBL globals (see
         // SpectralShadingPass.Execute) -- this family doesn't declare those uniforms, so
         // SpectralShadingPass's unconditional uploads to them silently no-op here.
         parameters.SkyRadianceTexture.Bind(TextureUnit.Texture2);

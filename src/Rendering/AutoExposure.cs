@@ -69,8 +69,8 @@ public sealed class AutoExposure
     public static AutoExposure CreateDefault() =>
         new(
             new PidController(
-                proportionalGain: 0.03,
-                integralGain: 0.005,
+                proportionalGain: 0.3,
+                integralGain: 0.000,
                 derivativeGain: 0.0,
                 outputMin: -0.5,
                 outputMax: 0.5

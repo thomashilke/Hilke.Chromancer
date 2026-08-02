@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using Hilke.Chromancer.Rendering;
 using Hilke.Chromancer.Spectral;
@@ -27,24 +28,114 @@ public class SceneTests
     }
 
     [Fact]
-    public void Constructor_StartsWithNoAmbientLightOrEnvironment()
+    public void Constructor_StartsWithNoEnvironment()
     {
         var scene = new Scene(Range);
 
-        Assert.Null(scene.AmbientLight);
         Assert.Null(scene.Environment);
     }
 
     [Fact]
-    public void Environment_SetterIsNotPublic()
+    public void Type_HasNoAmbientLightOrSunProperty()
     {
-        // A Scene owns at most one SceneEnvironment, built only by Renderer.CreateEnvironment
-        // (which needs a live GL context/shader service Scene itself never holds) -- callers
-        // must go through that factory rather than assigning scene.Environment directly.
+        // Scene deliberately exposes only Environment -- AmbientLight/Sun live solely on
+        // IEnvironment; a client (and SpectralShadingPass) reads them via
+        // scene.Environment?.AmbientLight/scene.Environment?.Sun instead. This reflection
+        // check guards against either property silently reappearing on Scene.
+        Assert.Null(typeof(Scene).GetProperty("AmbientLight"));
+        Assert.Null(typeof(Scene).GetProperty("Sun"));
+    }
+
+    [Fact]
+    public void Environment_Setter_IsPublic()
+    {
+        // A client builds an IEnvironment via Renderer.CreateClearSkyEnvironment/
+        // CreateImageBasedEnvironment and assigns it to a scene itself -- Renderer never
+        // reaches into a Scene to attach one.
         var setter = typeof(Scene).GetProperty(nameof(Scene.Environment))!.SetMethod;
 
         Assert.NotNull(setter);
-        Assert.False(setter!.IsPublic);
+        Assert.True(setter!.IsPublic);
+    }
+
+    [Fact]
+    public void Environment_Setter_AssigningWhileNull_Succeeds()
+    {
+        var scene = new Scene(Range);
+        var environment = new FakeEnvironment();
+
+        scene.Environment = environment;
+
+        Assert.Same(environment, scene.Environment);
+    }
+
+    [Fact]
+    public void Environment_Setter_ReplacingLiveEnvironmentWithoutClearing_Throws()
+    {
+        var scene = new Scene(Range) { Environment = new FakeEnvironment() };
+
+        Assert.Throws<InvalidOperationException>(() => scene.Environment = new FakeEnvironment());
+    }
+
+    [Fact]
+    public void Environment_Setter_ReassigningAfterClearingToNull_Succeeds()
+    {
+        var scene = new Scene(Range) { Environment = new FakeEnvironment() };
+        scene.Environment = null;
+
+        var replacement = new FakeEnvironment();
+        scene.Environment = replacement;
+
+        Assert.Same(replacement, scene.Environment);
+    }
+
+    [Fact]
+    public void Environment_Setter_WithSkyEntity_AddsSkyEntityToEntities()
+    {
+        var scene = new Scene(Range);
+        var skyEntity = new SceneGeometry(null!, new FakeMaterial());
+        var environment = new FakeEnvironment { SkyEntity = skyEntity };
+
+        scene.Environment = environment;
+
+        Assert.Contains(skyEntity, scene.Entities);
+    }
+
+    [Fact]
+    public void Environment_Setter_WithNoSkyEntity_DoesNotAddAnyEntity()
+    {
+        var scene = new Scene(Range);
+        var environment = new FakeEnvironment();
+
+        scene.Environment = environment;
+
+        Assert.Empty(scene.Entities);
+    }
+
+    [Fact]
+    public void Environment_Setter_Null_RemovesSkyEntityFromEntities()
+    {
+        var scene = new Scene(Range);
+        var skyEntity = new SceneGeometry(null!, new FakeMaterial());
+        scene.Environment = new FakeEnvironment { SkyEntity = skyEntity };
+
+        scene.Environment = null;
+
+        Assert.Empty(scene.Entities);
+    }
+
+    [Fact]
+    public void Environment_Setter_Null_LeavesOtherEntitiesUntouched()
+    {
+        var scene = new Scene(Range);
+        var skyEntity = new SceneGeometry(null!, new FakeMaterial());
+        var otherEntity = new SceneGeometry(null!, new FakeMaterial());
+        scene.Environment = new FakeEnvironment { SkyEntity = skyEntity };
+        scene.Entities.Add(otherEntity);
+
+        scene.Environment = null;
+
+        Assert.Equal(new[] { otherEntity }, scene.Entities);
     }
 
     [Fact]
@@ -53,8 +144,8 @@ public class SceneTests
         var scene = new Scene(Range);
         var materialA = new FakeMaterial();
         var materialB = new FakeMaterial();
-        var entityA = new SceneEntity(null!, materialA);
-        var entityB = new SceneEntity(null!, materialB);
+        var entityA = new SceneGeometry(null!, materialA);
+        var entityB = new SceneGeometry(null!, materialB);
 
         scene.Entities.Add(entityA);
         scene.Entities.Add(entityB);
@@ -82,7 +173,7 @@ public class SceneTests
     {
         var material = new FakeMaterial();
 
-        var entity = new SceneEntity(null!, material);
+        var entity = new SceneGeometry(null!, material);
 
         Assert.Null(entity.Mesh);
         Assert.Same(material, entity.Material);
@@ -91,7 +182,7 @@ public class SceneTests
     [Fact]
     public void SceneEntity_Transform_DefaultsToIdentity()
     {
-        var entity = new SceneEntity(null!, new FakeMaterial());
+        var entity = new SceneGeometry(null!, new FakeMaterial());
 
         Assert.Equal(Vector3.Zero, entity.Transform.Position);
         Assert.Equal(Quaternion.Identity, entity.Transform.Rotation);
@@ -101,7 +192,7 @@ public class SceneTests
     [Fact]
     public void SceneEntity_Material_IsMutable()
     {
-        var entity = new SceneEntity(null!, new FakeMaterial());
+        var entity = new SceneGeometry(null!, new FakeMaterial());
         var updated = new FakeMaterial();
 
         entity.Material = updated;

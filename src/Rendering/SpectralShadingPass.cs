@@ -10,7 +10,12 @@ namespace Hilke.Chromancer.Rendering;
 /// pipeline skeleton"). Renders every <see cref="Scene.Entities"/> mesh into an off-screen
 /// <see cref="RenderTarget"/>, accumulating CIE XYZ per pixel via each entity's own
 /// <see cref="IMaterial"/> — an outer per-light loop (bounded to <see cref="MaxLights"/>,
-/// mirroring the "fixed N, not general" style already used for the inner per-band
+/// folding in <see cref="Scene.Environment"/>'s <see cref="IEnvironment.Sun"/>, when
+/// present, alongside <see cref="Scene.Lights"/> —
+/// "the scene/view handle the light exposed by the environment, or not" is this explicit
+/// extra slot, not implicit list membership; see <see cref="Rendering.SunLight"/>'s own doc
+/// comment for why it stays a distinct type instead of just another <see cref="Scene.Lights"/>
+/// entry — mirroring the "fixed N, not general" style already used for the inner per-band
 /// wavelength loop every material's shader runs) summing light contributions, no
 /// per-band/per-light framebuffers or blending, per the plan's "first cut" scope — and
 /// publishes the resulting XYZ texture under <see cref="OutputKey"/> for
@@ -26,10 +31,10 @@ namespace Hilke.Chromancer.Rendering;
 /// <see cref="GLShaderProgram"/> via <see cref="IShaderService"/>) and switches
 /// <see cref="GLShaderProgram.Use"/> per entity, re-uploading the shared globals every
 /// family's shader must accept — see <see cref="IMaterialFamily{TParameters}"/>'s "shading
-/// pipeline contract" doc comment, including the optional <see cref="Scene.AmbientLight"/>
+/// pipeline contract" doc comment, including the optional <c>Scene.Environment?.AmbientLight</c>
 /// image-based-lighting uniforms (<c>uEnvironmentIrradiance</c>/<c>uEnvironmentRadiance</c>/
 /// <c>uHasEnvironment</c>/<c>uEnvironmentIntensity</c>/<c>uEnvironmentMaxLod</c>), always
-/// uploaded — <c>uHasEnvironment</c> gates them off when <see cref="Scene.AmbientLight"/> is
+/// uploaded — <c>uHasEnvironment</c> gates them off when <c>Scene.Environment?.AmbientLight</c> is
 /// null. Re-uploading those
 /// globals per entity (rather than once per distinct program) is prototype-grade — fine at
 /// today's one-entity scale; revisit (e.g. group draws by material) if entity count grows
@@ -40,7 +45,8 @@ public sealed class SpectralShadingPass : IRenderPass
     public const string OutputKey = "SpectralXyz";
     public const string DepthOutputKey = "SpectralDepth";
 
-    /// <summary>Upper bound on <see cref="Scene.Lights"/> contributions summed per pixel —
+    /// <summary>Upper bound on <see cref="Scene.Lights"/>+<c>Scene.Environment?.Sun</c> contributions
+    /// summed per pixel —
     /// matches <c>MAX_LIGHTS</c> in every material's fragment shader (e.g.
     /// <c>assets/shaders/lambertian.glsl</c>). Extra lights beyond this bound are silently
     /// dropped, same "fixed N, not general" prototype style already used for the shader's
@@ -85,14 +91,24 @@ public sealed class SpectralShadingPass : IRenderPass
         var aspect = _target.Height > 0 ? (float)_target.Width / _target.Height : 1f;
         var projection = camera.ProjectionMatrix(aspect);
 
-        var lightCount = Math.Min(scene.Lights.Count, MaxLights);
-        for (var i = 0; i < lightCount; i++)
+        var environment = scene.Environment;
+        var sun = environment?.Sun;
+        if (sun is not null && sun.Illuminant.Range != scene.Range)
+            throw new InvalidOperationException(
+                "Scene.Environment.Sun.Illuminant must share Scene.Range."
+            );
+
+        var ambientLight = environment?.AmbientLight;
+
+        for (var i = 0; i < scene.Lights.Count; i++)
         {
             if (scene.Lights[i].Illuminant.Range != scene.Range)
                 throw new InvalidOperationException(
                     "every DirectionalLight.Illuminant must share Scene.Range."
                 );
         }
+
+        var lightCount = Math.Min((sun is not null ? 1 : 0) + scene.Lights.Count, MaxLights);
 
         foreach (var entity in scene.Entities)
         {
@@ -108,24 +124,34 @@ public sealed class SpectralShadingPass : IRenderPass
             program.SetUniform("uEnvironmentIlluminant", _environmentIlluminant);
 
             program.SetUniform("uLightCount", lightCount);
-            for (var i = 0; i < lightCount; i++)
+            var lightSlot = 0;
+            if (sun is not null && lightSlot < lightCount)
+            {
+                program.SetUniform(
+                    $"uLightDirectionWorld[{lightSlot}]",
+                    Vector3.Normalize(sun.DirectionWorld)
+                );
+                program.SetUniform($"uIlluminant[{lightSlot}]", sun.Illuminant);
+                lightSlot++;
+            }
+            for (var i = 0; lightSlot < lightCount; i++, lightSlot++)
             {
                 var light = scene.Lights[i];
                 program.SetUniform(
-                    $"uLightDirectionWorld[{i}]",
+                    $"uLightDirectionWorld[{lightSlot}]",
                     Vector3.Normalize(light.DirectionWorld)
                 );
-                program.SetUniform($"uIlluminant[{i}]", light.Illuminant);
+                program.SetUniform($"uIlluminant[{lightSlot}]", light.Illuminant);
             }
 
-            if (scene.AmbientLight is { } environment)
+            if (ambientLight is { } ambient)
             {
-                environment.IrradianceTexture.Bind(TextureUnit.Texture0);
+                ambient.IrradianceTexture.Bind(TextureUnit.Texture0);
                 program.SetUniform("uEnvironmentIrradiance", 0);
-                environment.RadianceTexture.Bind(TextureUnit.Texture1);
+                ambient.RadianceTexture.Bind(TextureUnit.Texture1);
                 program.SetUniform("uEnvironmentRadiance", 1);
-                program.SetUniform("uEnvironmentMaxLod", environment.MaxLod);
-                program.SetUniform("uEnvironmentIntensity", (float)environment.Intensity);
+                program.SetUniform("uEnvironmentMaxLod", ambient.MaxLod);
+                program.SetUniform("uEnvironmentIntensity", (float)ambient.Intensity);
                 program.SetUniform("uHasEnvironment", 1);
             }
             else

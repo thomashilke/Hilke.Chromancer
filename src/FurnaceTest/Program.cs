@@ -26,6 +26,7 @@ public class Program
 {
     private static Renderer? _renderer;
     private static View? _view;
+    private static Scene? _scene;
     private static TurntableCameraController? _cameraController;
     private static XInput2InputContext? _input;
     private static EnvironmentLight? _environmentLight;
@@ -94,16 +95,18 @@ public class Program
     }
 
     /// <summary>Fires while the window is about to close but the GL context is still
-    /// alive -- releases the one GL-owned resource this app builds itself outside
-    /// <see cref="Renderer"/>'s own facade methods (its own hand-built
+    /// alive -- releases every GL-owned resource this app built itself outside
+    /// <see cref="Renderer"/>'s own facade methods (<see cref="View"/>, the scene's own
+    /// <see cref="IEnvironment"/> (<see cref="Scene.Environment"/>) -- this app's own
+    /// trivial <see cref="AmbientOnlyEnvironment"/> adapter wrapping its hand-built
     /// <see cref="EnvironmentLight"/>, since this app's environment-toggle behavior has no
-    /// equivalent in <see cref="SceneEnvironment"/>'s declarative clear-sky/IBL surface).
-    /// <see cref="Renderer"/> already disposes its own resources (shader service, shared
-    /// sphere mesh, ...) at this same point.</summary>
+    /// equivalent in <see cref="ClearSkyEnvironment"/>/<see cref="ImageBasedEnvironment"/>'s
+    /// declarative surface). <see cref="Renderer"/> already disposes its own resources
+    /// (shader service, shared sphere mesh, ...) at this same point.</summary>
     private static void OnClosing()
     {
         _view?.Dispose();
-        _environmentLight?.Dispose();
+        _scene?.Environment?.Dispose();
     }
 
     private static void OnLoad()
@@ -116,6 +119,7 @@ public class Program
         var illuminant = StandardIlluminants.D65(range);
 
         var scene = renderer.CreateScene();
+        _scene = scene;
         var camera = Camera.CreateDefault();
 
         // --- Material grid: 10 rows (materials) x 11 columns (roughness 0.0..1.0) ---
@@ -170,13 +174,14 @@ public class Program
 
                 var x = (c - (ColumnCount - 1) / 2f) * Spacing;
                 var y = ((RowCount - 1) / 2f - r) * Spacing; // row 0 (White) on top
-                renderer.AddSphere(
-                    scene,
-                    instance,
-                    new Transform
+                scene.Entities.Add(
+                    new SceneGeometry(renderer.CreateSphereMesh(), instance)
                     {
-                        Position = new Vector3(x, y, 0f),
-                        Scale = new Vector3(SphereScale),
+                        Transform = new Transform
+                        {
+                            Position = new Vector3(x, y, 0f),
+                            Scale = new Vector3(SphereScale),
+                        },
                     }
                 );
             }
@@ -290,7 +295,7 @@ public class Program
             // so this constant is rescaled by that same factor from its old 0.1).
             intensity: 10.5
         );
-        scene.AmbientLight = _environmentLight;
+        scene.Environment = new AmbientOnlyEnvironment(_environmentLight);
 
         _input = new XInput2InputContext(renderer.Window);
 
@@ -447,6 +452,31 @@ public class Program
             _environmentKeyHeld = false;
         else if (scancode == MultiScatterToggleKeycode)
             _multiScatterKeyHeld = false;
+    }
+
+    /// <summary>
+    /// Minimal <see cref="IEnvironment"/> wrapping this app's own hand-built
+    /// <see cref="EnvironmentLight"/> -- the white-furnace/EXR toggle
+    /// (<see cref="ToggleEnvironment"/>) swaps textures on that same instance via
+    /// <see cref="EnvironmentLight.ReplaceTextures"/>, which has no equivalent in
+    /// <see cref="ClearSkyEnvironment"/>/<see cref="ImageBasedEnvironment"/>'s declarative
+    /// surface, so this app implements its own trivial adapter instead: no sun, no
+    /// background sky-dome, and disposing it just disposes the wrapped
+    /// <see cref="EnvironmentLight"/>.
+    /// </summary>
+    private sealed class AmbientOnlyEnvironment : IEnvironment
+    {
+        public EnvironmentLight AmbientLight { get; }
+
+        public SunLight? Sun => null;
+
+        public SceneGeometry? SkyEntity => null;
+
+        public AmbientOnlyEnvironment(EnvironmentLight ambientLight) => AmbientLight = ambientLight;
+
+        public void Update(double deltaTimeSeconds) { }
+
+        public void Dispose() => AmbientLight.Dispose();
     }
 
     /// <summary>Zero-dispersion "glass" -- returns the same refractive index at every

@@ -15,7 +15,7 @@ namespace Hilke.Chromancer.Rendering;
 /// <see cref="MetallicRoughnessMaterial"/>, see <c>src/Materials</c> for the GGX/Smith math
 /// it reuses) bring its own shader without touching the pass.
 ///
-/// One <see cref="LambertianMaterial"/> instance is shared by every <see cref="SceneEntity"/>
+/// One <see cref="LambertianMaterial"/> instance is shared by every <see cref="SceneGeometry"/>
 /// using it (one shader, loaded once); what varies per entity is a <see cref="Parameters"/>
 /// value, held by that entity's own <see cref="MaterialInstance{TParameters}"/> — see that
 /// type and <see cref="IMaterialFamily{TParameters}"/> for the family/instance split this
@@ -30,8 +30,8 @@ namespace Hilke.Chromancer.Rendering;
 public sealed class LambertianMaterial : IMaterialFamily<LambertianMaterial.Parameters>
 {
     /// <summary>One entity's instance of the Lambertian family's parameter set: a single
-    /// flat per-band reflectance. Kept separate from a <see cref="SceneEntity"/>'s geometry
-    /// (<see cref="SceneEntity.Mesh"/>/<see cref="SceneEntity.Transform"/>) — a mesh
+    /// flat per-band reflectance. Kept separate from a <see cref="SceneGeometry"/>'s geometry
+    /// (<see cref="SceneGeometry.Mesh"/>/<see cref="SceneGeometry.Transform"/>) — a mesh
     /// describes shape, a material describes how that shape scatters light.</summary>
     public readonly record struct Parameters(SpectralDistribution Reflectance);
 

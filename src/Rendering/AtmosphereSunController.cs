@@ -9,7 +9,7 @@ namespace Hilke.Chromancer.Rendering;
 /// Makes the sun a genuine real-time parameter of Hillaire's clear-sky model instead of a
 /// value baked once at startup: couples one live <see cref="SunDirectionWorld"/> to every
 /// piece of state it feeds -- the visible sky-dome background
-/// (<see cref="AtmosphereSkyTexture"/>), the scene's direct <see cref="DirectionalLight"/>,
+/// (<see cref="AtmosphereSkyTexture"/>), the scene's direct <see cref="Rendering.SunLight"/>,
 /// and the ambient image-based <see cref="EnvironmentLight"/>.
 ///
 /// The three consumers have very different update costs, so <see cref="SetSunDirection"/>
@@ -37,7 +37,7 @@ public sealed class AtmosphereSunController
     private readonly AtmosphereSkyTexture _skyTexture;
     private readonly EnvironmentLight _environmentLight;
     private readonly EnvironmentMapAssetImporter _environmentImporter;
-    private readonly DirectionalLight _directionalLight;
+    private readonly SunLight _sun;
     private readonly SpectralRange _range;
     private readonly ColorMatchingFunctions _cmf;
     private readonly double _observerHeightM;
@@ -47,11 +47,11 @@ public sealed class AtmosphereSunController
     private double _secondsSinceAmbientRebake;
 
     /// <summary>The sun's current world-space direction (normalized, points from the ground
-    /// toward the sun -- same convention as <see cref="DirectionalLight.DirectionWorld"/>).</summary>
+    /// toward the sun -- same convention as <see cref="Rendering.SunLight.DirectionWorld"/>).</summary>
     public Vector3 SunDirectionWorld { get; private set; }
 
     /// <param name="initialSunDirectionWorld">Must already match what <paramref name="skyTexture"/>,
-    /// <paramref name="directionalLight"/>, and <paramref name="environmentLight"/> were
+    /// <paramref name="sun"/>, and <paramref name="environmentLight"/> were
     /// baked against at construction -- this controller only rebakes on a subsequent
     /// <see cref="SetSunDirection"/> call, it does not redundantly rebake at startup.</param>
     public AtmosphereSunController(
@@ -61,7 +61,7 @@ public sealed class AtmosphereSunController
         AtmosphereSkyTexture skyTexture,
         EnvironmentLight environmentLight,
         EnvironmentMapAssetImporter environmentImporter,
-        DirectionalLight directionalLight,
+        SunLight sun,
         SpectralRange range,
         ColorMatchingFunctions cmf,
         double observerHeightM,
@@ -75,7 +75,7 @@ public sealed class AtmosphereSunController
         ArgumentNullException.ThrowIfNull(skyTexture);
         ArgumentNullException.ThrowIfNull(environmentLight);
         ArgumentNullException.ThrowIfNull(environmentImporter);
-        ArgumentNullException.ThrowIfNull(directionalLight);
+        ArgumentNullException.ThrowIfNull(sun);
         if (initialSunDirectionWorld.LengthSquared() < 1e-12f)
             throw new ArgumentException(
                 "initialSunDirectionWorld must be nonzero.",
@@ -88,7 +88,7 @@ public sealed class AtmosphereSunController
         _skyTexture = skyTexture;
         _environmentLight = environmentLight;
         _environmentImporter = environmentImporter;
-        _directionalLight = directionalLight;
+        _sun = sun;
         _range = range;
         _cmf = cmf;
         _observerHeightM = observerHeightM;
@@ -111,11 +111,8 @@ public sealed class AtmosphereSunController
         _skyTexture.Rebake(_baker, _atmosphere, SunDirectionWorld, _observerHeightM);
 
         var sunCosZenith = Vector3.Dot(SunDirectionWorld, Vector3.UnitY);
-        _directionalLight.DirectionWorld = SunDirectionWorld;
-        _directionalLight.Illuminant = _atmosphere.DirectSunIrradiance(
-            _observerHeightM,
-            sunCosZenith
-        );
+        _sun.DirectionWorld = SunDirectionWorld;
+        _sun.Illuminant = _atmosphere.DirectSunIrradiance(_observerHeightM, sunCosZenith);
 
         _ambientDirty = true;
     }

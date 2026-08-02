@@ -11,27 +11,35 @@ namespace Hilke.Chromancer.Rendering;
 /// <summary>
 /// The client-facing entry point into the spectral renderer's *resources*: the window, the
 /// OpenGL context, hot-reloaded shader/mesh/texture loading, and factory methods for
-/// content (<see cref="AddMeshFromFile"/>/<see cref="AddSphere"/>, materials
-/// (<see cref="CreateLambertianMaterial"/>/<see cref="CreateMetallicRoughnessMaterial"/>) and
-/// environments (<see cref="CreateEnvironment"/>) — named by resource path or procedural
-/// shape/intent, never by manually wiring an <c>AssetManager</c>, mesh importer, or material
-/// family. Also owns window creation and OpenGL context setup itself.
+/// content — geometry (<see cref="CreateMeshFromFile"/>/<see cref="CreateSphereMesh"/>),
+/// materials (<see cref="CreateLambertianMaterial"/>/<see cref="CreateMetallicRoughnessMaterial"/>)
+/// and environments (<see cref="CreateClearSkyEnvironment"/>/<see cref="CreateImageBasedEnvironment"/>,
+/// both implementations of <see cref="IEnvironment"/>) — named by resource path or
+/// procedural shape/intent, never by manually wiring an <c>AssetManager</c>, mesh importer,
+/// or material family. Also owns window creation and OpenGL context setup itself.
 ///
-/// Deliberately does **not** own a <see cref="Rendering.Scene"/>, a <see cref="Rendering.Camera"/>,
-/// a <see cref="View"/>, or a <see cref="Rendering.Scene"/>'s <see cref="SceneEnvironment"/>:
-/// those are a separate, independent concern — <see cref="Rendering.Scene"/> is *what* is
-/// displayed (entities/lights/environment, and — looking ahead — the geometric bookkeeping
-/// that belongs with them: frustum culling, cascaded shadow-map projections, ...);
+/// Deliberately does **not** touch a <see cref="Rendering.Scene"/> anywhere in this factory
+/// surface: every <c>Create*</c> method here returns a standalone object (a <see cref="GLMesh"/>,
+/// an <see cref="IMaterial"/>, an <see cref="IEnvironment"/>) that a caller assembles into a
+/// <see cref="SceneGeometry"/>/<see cref="DirectionalLight"/> and inserts into a scene's own
+/// collections (<see cref="Rendering.Scene.Entities"/>/<see cref="Rendering.Scene.Lights"/>) or
+/// assigns it to <see cref="Rendering.Scene.Environment"/> itself — this renderer never
+/// reaches into a
+/// <see cref="Rendering.Scene"/> to mutate it. Nor does it own a <see cref="Rendering.Camera"/>
+/// or a <see cref="View"/>: <see cref="Rendering.Scene"/> is *what* is displayed
+/// (entities/lights/environment, and — looking ahead — the geometric bookkeeping that
+/// belongs with them: frustum culling, cascaded shadow-map projections, ...);
 /// <see cref="Rendering.Camera"/> is a plain, GL-free value object nobody in particular owns
 /// (construct one with <see cref="Camera.CreateDefault"/>); <see cref="View"/> is *how* a
 /// <see cref="Rendering.Scene"/> becomes pixels through a <see cref="Rendering.Camera"/>
-/// into a <see cref="Viewport"/>. <see cref="CreateEnvironment"/> only *builds* a
-/// <see cref="SceneEnvironment"/> (it needs this renderer's live GL context/shader service to
-/// do so) — the result is attached to and owned by <see cref="Rendering.Scene.Environment"/>
-/// immediately, not tracked here. A caller constructs scene/camera/view explicitly (see
-/// <see cref="CreateScene"/> and <see cref="View"/>'s own constructor) and decides what to
-/// render, and through which view(s), from a <see cref="Frame"/> handler — this renderer
-/// only supplies the resources they're built from and the per-tick signal to run them.
+/// into a <see cref="Viewport"/>. <see cref="CreateClearSkyEnvironment"/>/
+/// <see cref="CreateImageBasedEnvironment"/> only *build* a standalone <see cref="IEnvironment"/>
+/// (they need this renderer's live GL context/shader service to do so) — a caller assigns
+/// the result to <see cref="Rendering.Scene.Environment"/> itself. A caller constructs
+/// scene/camera/view explicitly (see <see cref="CreateScene"/> and <see cref="View"/>'s own
+/// constructor) and decides what to render, and through which view(s), from a
+/// <see cref="Frame"/> handler — this renderer only supplies the resources they're built
+/// from and the per-tick signal to run them.
 ///
 /// Also does NOT own scene navigation (<see cref="TurntableCameraController"/>, arrow-key
 /// sun stepping, ...) — those are interactive, application-specific concerns the caller is
@@ -43,16 +51,17 @@ namespace Hilke.Chromancer.Rendering;
 /// exists once the windowing library has realized the native window, signaled by
 /// <see cref="Loaded"/>. Build a <see cref="Rendering.Scene"/>/<see cref="Rendering.Camera"/>/
 /// <see cref="View"/> and, if needed, a <see cref="Rendering.Scene.Environment"/> (via
-/// <see cref="CreateEnvironment"/>) from a <see cref="Loaded"/> handler. Every render tick
-/// this fires <see cref="Frame"/> (run your <see cref="View"/>(s) here), then
-/// <see cref="Overlay"/> — the last opportunity to draw on top of the resolved frame before
-/// Silk.NET presents it, e.g. an ImGui debug window (see <c>App.Program</c> for a worked
-/// example). Call <see cref="Run"/> to block on the window's event/frame loop.
-/// <see cref="Closing"/> fires once, while the GL context is still alive but about to be
-/// torn down — the point for a caller to release every GL-owned resource it built itself
-/// (every <see cref="View"/>, every <see cref="Rendering.Scene.Environment"/>, ...); this
-/// renderer's own resources (shader service, the shared procedural sphere mesh) are released
-/// automatically immediately before that.
+/// <see cref="CreateClearSkyEnvironment"/>/<see cref="CreateImageBasedEnvironment"/>,
+/// assigned by the caller) from a <see cref="Loaded"/> handler. Every render tick this fires
+/// <see cref="Frame"/> (run your <see cref="View"/>(s) here), then <see cref="Overlay"/> —
+/// the last opportunity to draw on top of the resolved frame before Silk.NET presents it,
+/// e.g. an ImGui debug window (see <c>App.Program</c> for a worked example). Call
+/// <see cref="Run"/> to block on the window's event/frame loop. <see cref="Closing"/> fires
+/// once, while the GL context is still alive but about to be torn down — the point for a
+/// caller to release every GL-owned resource it built itself (every <see cref="View"/>,
+/// every <see cref="Rendering.Scene.Environment"/>, ...); this renderer's own resources
+/// (shader service, the shared procedural sphere mesh) are released automatically
+/// immediately before that.
 /// </summary>
 public sealed class Renderer : IDisposable
 {
@@ -94,9 +103,10 @@ public sealed class Renderer : IDisposable
     /// <summary>Fires once, after the GL context is created and this renderer has finished
     /// its own internal setup (<see cref="Gl"/>/<see cref="ShaderService"/> both non-null) —
     /// the right place for a caller to build its <see cref="Rendering.Scene"/>/
-    /// <see cref="Rendering.Camera"/>/<see cref="View"/>, and to attach a
-    /// <see cref="Rendering.Scene.Environment"/> via <see cref="CreateEnvironment"/> if the
-    /// scene needs one, and wire input, before the first frame renders.</summary>
+    /// <see cref="Rendering.Camera"/>/<see cref="View"/>, and to build and assign a
+    /// <see cref="Rendering.Scene.Environment"/> via <see cref="CreateClearSkyEnvironment"/>/
+    /// <see cref="CreateImageBasedEnvironment"/> if the scene needs one, and wire input,
+    /// before the first frame renders.</summary>
     public event Action? Loaded;
 
     /// <summary>Fires once, while the window is about to close but its native GL context is
@@ -200,13 +210,19 @@ public sealed class Renderer : IDisposable
     }
 
     /// <summary>A new, empty scene sharing this renderer's <see cref="Range"/> — the
-    /// independent "what is displayed" object <see cref="AddSphere"/>/
-    /// <see cref="AddMeshFromFile"/>/<see cref="CreateEnvironment"/> populate and a
-    /// <see cref="View"/> renders. GL-free; safe to call even before <see cref="Loaded"/>
-    /// fires.</summary>
+    /// independent "what is displayed" object a caller populates by hand
+    /// (<see cref="Rendering.Scene.Entities"/>.Add/<see cref="Rendering.Scene.Lights"/>.Add/
+    /// <see cref="Rendering.Scene.Environment"/>) from geometry/material/environment this
+    /// renderer's <c>Create*</c> factories build. GL-free; safe to call even before
+    /// <see cref="Loaded"/> fires.</summary>
     public Scene CreateScene() => new(Range);
 
-    private GLMesh GetOrCreateUnitSphereMesh()
+    /// <summary>The shared unit-radius sphere mesh every call to this method on this
+    /// renderer returns — spheres are cheap, identical geometry, no reason to duplicate the
+    /// GPU buffers per entity. Build a <see cref="SceneGeometry"/> around the result and add
+    /// it to a <see cref="Rendering.Scene.Entities"/> list yourself; this renderer never
+    /// touches a <see cref="Rendering.Scene"/>.</summary>
+    public GLMesh CreateSphereMesh()
     {
         EnsureLoaded();
 
@@ -219,49 +235,18 @@ public sealed class Renderer : IDisposable
         return _unitSphereMesh;
     }
 
-    /// <summary>Adds a procedural unit-radius sphere entity to <paramref name="scene"/>,
-    /// sharing one lazily-built mesh across every call to this method on this renderer
-    /// (spheres are cheap, identical geometry — no reason to duplicate the GPU buffers).
-    /// <paramref name="transform"/> defaults to the origin at unit scale when omitted.</summary>
-    public SceneEntity AddSphere(Scene scene, IMaterial material, Transform? transform = null)
+    /// <summary>Imports a mesh from a 3D model file at <paramref name="absolutePath"/> (any
+    /// format <c>Assimp</c> reads — see <c>AssimpMeshSource</c>), hot-reload-tracked like
+    /// every other asset this renderer loads. Build a <see cref="SceneGeometry"/> around the
+    /// result and add it to a <see cref="Rendering.Scene.Entities"/> list yourself; this
+    /// renderer never touches a <see cref="Rendering.Scene"/>.</summary>
+    public GLMesh CreateMeshFromFile(string absolutePath)
     {
-        ArgumentNullException.ThrowIfNull(scene);
-        ArgumentNullException.ThrowIfNull(material);
-
-        var entity = new SceneEntity(GetOrCreateUnitSphereMesh(), material);
-        if (transform is not null)
-            entity.Transform = transform;
-
-        scene.Entities.Add(entity);
-        return entity;
-    }
-
-    /// <summary>Adds an entity to <paramref name="scene"/> whose mesh is imported from a 3D
-    /// model file at <paramref name="absolutePath"/> (any format <c>Assimp</c> reads — see
-    /// <c>AssimpMeshSource</c>), hot-reload-tracked like every other asset this renderer
-    /// loads. <paramref name="transform"/> defaults to the origin at unit scale when
-    /// omitted.</summary>
-    public SceneEntity AddMeshFromFile(
-        Scene scene,
-        string absolutePath,
-        IMaterial material,
-        Transform? transform = null
-    )
-    {
-        ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(absolutePath);
-        ArgumentNullException.ThrowIfNull(material);
         EnsureLoaded();
 
         _meshImporter ??= new MeshAssetImporter(Gl!);
-        var mesh = _assets!.Load(absolutePath, _meshImporter).Value;
-
-        var entity = new SceneEntity(mesh, material);
-        if (transform is not null)
-            entity.Transform = transform;
-
-        scene.Entities.Add(entity);
-        return entity;
+        return _assets!.Load(absolutePath, _meshImporter).Value;
     }
 
     /// <summary>Builds a Lambertian (pure diffuse) material with the given per-band
@@ -327,38 +312,55 @@ public sealed class Renderer : IDisposable
     public SpectralDistribution ConstantReflectance(double value) =>
         SpectralDistribution.Constant(Range, value);
 
-    /// <summary>Builds a <see cref="SceneEnvironment"/> for <paramref name="scene"/> — the
-    /// declarative surface for lighting <paramref name="scene"/> from the outside (clear sky
-    /// or image-based lighting; see <see cref="SceneEnvironment"/>'s own doc comment) — and
-    /// attaches it to <see cref="Rendering.Scene.Environment"/> before returning it: from
-    /// this call on, <paramref name="scene"/> is its owner, not this renderer, so a caller
-    /// disposes it via <c>scene.Environment.Dispose()</c> (typically from a
-    /// <see cref="Closing"/> handler) rather than tracking a separate reference. A scene may
-    /// only ever own one <see cref="SceneEnvironment"/> at a time; calling this again for a
-    /// scene that already has one throws.</summary>
-    public SceneEnvironment CreateEnvironment(Scene scene)
+    /// <summary>Builds a standalone <see cref="ClearSkyEnvironment"/> — an
+    /// <see cref="IEnvironment"/> lighting a scene with a physically simulated clear sky,
+    /// sun placed from <paramref name="latitudeDegrees"/>/<paramref name="timeOfDayHours"/>
+    /// alone (see <see cref="ClearSkyEnvironment"/>'s own doc comment). Needs this
+    /// renderer's live GL context/shader service to build, but the result is never attached
+    /// to anything — assign it to a scene's own <see cref="Rendering.Scene.Environment"/> and
+    /// that setter does the rest (<see cref="IEnvironment.AmbientLight"/>/<see cref="IEnvironment.Sun"/>
+    /// read straight off it thereafter, <see cref="ClearSkyEnvironment.SkyEntity"/> added to
+    /// <see cref="Rendering.Scene.Entities"/> automatically — see
+    /// <see cref="IEnvironment"/>'s own doc comment for the full contract).</summary>
+    public ClearSkyEnvironment CreateClearSkyEnvironment(
+        double latitudeDegrees,
+        double timeOfDayHours,
+        double observerHeightMeters = ClearSkyEnvironment.DefaultObserverHeightMeters
+    )
     {
-        ArgumentNullException.ThrowIfNull(scene);
         EnsureLoaded();
 
-        if (scene.Environment is not null)
-            throw new InvalidOperationException(
-                "This scene already owns a SceneEnvironment -- dispose scene.Environment "
-                    + "before creating another."
-            );
-
-        var environment = new SceneEnvironment(
+        return new ClearSkyEnvironment(
             Gl!,
             _shaderService!,
             _assets!,
             _shadersDirectory,
-            scene,
             Range,
             ColorMatchingFunctions,
-            GetOrCreateUnitSphereMesh
+            CreateSphereMesh,
+            latitudeDegrees,
+            timeOfDayHours,
+            observerHeightMeters
         );
-        scene.Environment = environment;
-        return environment;
+    }
+
+    /// <summary>Builds a standalone <see cref="ImageBasedEnvironment"/> — an
+    /// <see cref="IEnvironment"/> lighting a scene purely from an equirectangular image at
+    /// <paramref name="absoluteFilePath"/>, no sun (see <see cref="ImageBasedEnvironment"/>'s
+    /// own doc comment). Needs this renderer's live GL context/asset manager to build, but
+    /// the result is never attached to anything — assign it to a scene's own
+    /// <see cref="Rendering.Scene.Environment"/> and its
+    /// <see cref="IEnvironment.AmbientLight"/> is read straight off it from then on (see
+    /// <see cref="IEnvironment"/>'s own doc comment for the full contract).</summary>
+    public ImageBasedEnvironment CreateImageBasedEnvironment(
+        string absoluteFilePath,
+        double intensity = 1.0
+    )
+    {
+        ArgumentNullException.ThrowIfNull(absoluteFilePath);
+        EnsureLoaded();
+
+        return new ImageBasedEnvironment(Gl!, _assets!, absoluteFilePath, Range, intensity);
     }
 
     /// <summary>Blocks, running the window's event/frame loop until it is closed.</summary>

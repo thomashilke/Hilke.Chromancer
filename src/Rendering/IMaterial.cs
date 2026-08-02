@@ -4,7 +4,7 @@ namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
 /// One entity's light-interaction model, already bound to concrete parameter values — the
-/// non-generic seam <see cref="SpectralShadingPass"/> draws every <see cref="SceneEntity"/>
+/// non-generic seam <see cref="SpectralShadingPass"/> draws every <see cref="SceneGeometry"/>
 /// through without knowing which material *family* it is or what parameters that family
 /// takes. Never implemented directly by a family: <see cref="MaterialInstance{TParameters}"/>
 /// is the sole implementation, pairing an <see cref="IMaterialFamily{TParameters}"/> (the
