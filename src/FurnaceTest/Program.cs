@@ -24,11 +24,9 @@ namespace Hilke.Chromancer.FurnaceTest;
 /// </summary>
 public class Program
 {
-    private static RenderHost? _renderHost;
+    private static Renderer? _renderer;
     private static TurntableCameraController? _cameraController;
     private static XInput2InputContext? _input;
-    private static AssetManager? _assets;
-    private static ShaderService? _shaderService;
     private static EnvironmentLight? _environmentLight;
     private static EnvironmentMapAssetImporter? _environmentMapImporter;
     private static LdrImage? _whiteImage;
@@ -79,49 +77,44 @@ public class Program
             Title = "Chromancer Furnace Test",
         };
 
-        var pipeline = new RenderPipeline(
-            new IRenderPass[] { new ClearScreenPass(new Vector4(0.05f, 0.05f, 0.05f, 1f)) }
-        );
+        var shadersDir = Path.Combine(FindRepoRoot(), "assets", "shaders");
 
-        _renderHost = new RenderHost(options, pipeline);
-        _renderHost.Loaded += OnLoad;
-        _renderHost.Closing += OnClosing;
+        // Fixed exposure (see the camera construction in OnLoad) -- opt out of the
+        // reasonable-default auto-exposure metering, which would otherwise fight this
+        // diagnostic tool's deliberately controlled brightness comparison (see OnLoad's own
+        // remarks on why a log-averaged metered exposure doesn't work for this scene).
+        _renderer = new Renderer(options, shadersDir, autoExposureEnabled: false);
+        _renderer.Loaded += OnLoad;
+        _renderer.Closing += OnClosing;
 
-        _renderHost.Run();
+        _renderer.Run();
 
-        _renderHost.Dispose();
+        _renderer.Dispose();
     }
 
     /// <summary>Fires while the window is about to close but the GL context is still
-    /// alive -- releases the GL-owned resources <see cref="OnLoad"/> created outside the
-    /// pipeline (mirrors App/Program.cs's OnClosing exactly).</summary>
+    /// alive -- releases the one GL-owned resource this app builds itself outside
+    /// <see cref="Renderer"/>'s own facade methods (its own hand-built
+    /// <see cref="EnvironmentLight"/>, since this app's environment-toggle behavior has no
+    /// equivalent in <see cref="RendererEnvironment"/>'s declarative clear-sky/IBL surface).
+    /// <see cref="Renderer"/> already disposes its own resources (shader service, shared
+    /// sphere mesh, ...) at this same point.</summary>
     private static void OnClosing()
     {
-        _shaderService?.Dispose();
         _environmentLight?.Dispose();
     }
 
     private static void OnLoad()
     {
-        var gl = _renderHost!.Gl!;
-
-        _assets = new AssetManager();
-        _assets.AssetReloaded += path => Console.WriteLine($"[hot-reload] reloaded: {path}");
-        _assets.AssetReloadFailed += (path, ex) =>
-            Console.WriteLine($"[hot-reload] FAILED to reload {path}:\n{ex.Message}");
-
-        var shadersDir = Path.Combine(FindRepoRoot(), "assets", "shaders");
-        _shaderService = new ShaderService(gl, _assets, shadersDir);
-
-        var range = SpectralRange.Default;
-        var cmf = CieObserver.Resample(range);
+        var renderer = _renderer!;
+        var gl = renderer.Gl!;
+        var shaders = renderer.ShaderService!;
+        var range = renderer.Range;
+        var cmf = renderer.ColorMatchingFunctions;
         var illuminant = StandardIlluminants.D65(range);
 
         // --- Material grid: 10 rows (materials) x 11 columns (roughness 0.0..1.0) ---
-        var (sphereVertices, sphereIndices) = SphereMeshGenerator.Create();
-        var sphereMesh = new GLMesh(gl, sphereVertices, sphereIndices);
-        var metallicRoughnessFamily = new MetallicRoughnessMaterial(_shaderService);
-        var scene = new Scene(range);
+        var metallicRoughnessFamily = new MetallicRoughnessMaterial(shaders);
 
         var rows = new (string Name, SpectralDistribution BaseColor, double Metallic)[]
         {
@@ -172,14 +165,12 @@ public class Program
 
                 var x = (c - (ColumnCount - 1) / 2f) * Spacing;
                 var y = ((RowCount - 1) / 2f - r) * Spacing; // row 0 (White) on top
-                scene.Entities.Add(
-                    new SceneEntity(sphereMesh, instance)
+                renderer.AddSphere(
+                    instance,
+                    new Transform
                     {
-                        Transform = new Transform
-                        {
-                            Position = new Vector3(x, y, 0f),
-                            Scale = new Vector3(SphereScale),
-                        },
+                        Position = new Vector3(x, y, 0f),
+                        Scale = new Vector3(SphereScale),
                     }
                 );
             }
@@ -199,7 +190,7 @@ public class Program
         // the 'E' toggle. Direction matches App/Program.cs's sun angle (known to read well
         // against this camera's default framing).
         var furnaceIlluminant = SpectralDistribution.Constant(range, 1.0);
-        scene.Lights.Add(
+        renderer.Scene.Lights.Add(
             new DirectionalLight
             {
                 DirectionWorld = Vector3.Normalize(new Vector3(0.4f, 0.6f, 1f)),
@@ -208,17 +199,17 @@ public class Program
         );
 
         // --- Camera, framed to the grid's fixed world-space extents ---
-        // Fixed exposure, deliberately NOT AutoExposurePass: that pass log-averages
-        // luminance over the WHOLE rendered frame, but this scene's background (the
-        // off-screen RenderTarget's own hardcoded clear color, see
-        // SpectralShadingPass.Execute) is always exactly zero radiance and covers most of
-        // the frame area around the small sphere grid -- unlike App/Program.cs's scene,
-        // where a full-viewport atmosphere sky-dome means every pixel has nonzero
+        // Fixed exposure, deliberately NOT auto-exposure (see Renderer's autoExposureEnabled:
+        // false above): that metering log-averages luminance over the WHOLE rendered frame,
+        // but this scene's background (the off-screen RenderTarget's own hardcoded clear
+        // color, see SpectralShadingPass.Execute) is always exactly zero radiance and covers
+        // most of the frame area around the small sphere grid -- unlike App/Program.cs's
+        // scene, where a full-viewport atmosphere sky-dome means every pixel has nonzero
         // luminance. Zero-radiance pixels stay zero at any exposure (0 * anything = 0), so
-        // the frame average can never reach AutoExposure's target luminance; the PID keeps
+        // the frame average can never reach auto-exposure's target luminance; the PID keeps
         // integrating error and driving exposure toward its upper bound, blowing every
         // sphere out to white a few frames after launch (confirmed: the grid looked
-        // correctly exposed only in the first couple of frames, before AutoExposure's
+        // correctly exposed only in the first couple of frames, before auto-exposure's
         // setpoint search overshot). A single exposure, analytically seeded from the
         // punctual furnace light's own Lambertian response (same technique
         // App/Program.cs uses for its sun), sidesteps the metering bias entirely --
@@ -237,7 +228,7 @@ public class Program
                 ? 1.0 / (maxRadianceXyzSeed.Y * apertureIrradianceFactorSeed)
                 : 1.0;
 
-        var lens = new ThinLensCamera(
+        renderer.Camera.Lens = new ThinLensCamera(
             focalLengthMm: 24.0,
             fNumber: 1.4,
             // No dispersion: this is a materials-comparison diagnostic tool, not a
@@ -254,24 +245,20 @@ public class Program
             sensorNoiseAmount: 0.0,
             exposure: fixedExposure / Math.Pow(4 - 1.4, 2),
             toneMapper: ToneMapOperator.Aces
-        );
-        var sceneCamera = new Camera(lens);
-
-        sceneCamera.Lens = sceneCamera.Lens.WithDepthOfField(
-            new DepthOfField(focusDistanceMm: sceneCamera.WorldUnitsToMillimeters(1.0f))
+        ).WithDepthOfField(
+            new DepthOfField(focusDistanceMm: renderer.Camera.WorldUnitsToMillimeters(1.0f))
         );
 
         var halfWidth = (ColumnCount - 1) / 2f * Spacing + SphereScale;
         var halfHeight = (RowCount - 1) / 2f * Spacing + SphereScale;
-        var tanHalfFovY = MathF.Tan(sceneCamera.FieldOfViewYRadians / 2f);
-        var aspect =
-            (float)_renderHost.Window.FramebufferSize.X / _renderHost.Window.FramebufferSize.Y;
+        var tanHalfFovY = MathF.Tan(renderer.Camera.FieldOfViewYRadians / 2f);
+        var aspect = (float)renderer.Window.FramebufferSize.X / renderer.Window.FramebufferSize.Y;
         var distanceForHeight = halfHeight / tanHalfFovY;
         var distanceForWidth = halfWidth / (tanHalfFovY * aspect);
         var cameraDistance = MathF.Max(distanceForHeight, distanceForWidth) * 1.15f;
 
         _cameraController = new TurntableCameraController(
-            sceneCamera,
+            renderer.Camera,
             target: Vector3.Zero,
             distanceWorld: cameraDistance
         );
@@ -295,22 +282,13 @@ public class Program
             // so this constant is rescaled by that same factor from its old 0.1).
             intensity: 10.5
         );
-        scene.Environment = _environmentLight;
+        renderer.Scene.Environment = _environmentLight;
 
-        var viewport = new Viewport(
-            0,
-            0,
-            _renderHost.Window.FramebufferSize.X,
-            _renderHost.Window.FramebufferSize.Y
-        );
-        var view = new View(gl, _shaderService, scene, sceneCamera, viewport, cmf);
-        _renderHost.Pipeline.AddPass(view);
+        _input = new XInput2InputContext(renderer.Window);
 
-        _input = new XInput2InputContext(_renderHost!.Window);
-
-        _renderHost.Window.Update += (double deltaTimeSeconds) =>
+        renderer.Window.Update += (double deltaTimeSeconds) =>
         {
-            _assets.ProcessPendingReloads();
+            renderer.Render(deltaTimeSeconds);
             _input.PollEvents();
 
             // Deferred to here (not run inline inside OnKeyDown), AND debounced by a

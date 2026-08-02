@@ -30,13 +30,15 @@ public class RenderPassContextTests
     public void LaterPassCanReadOutputPublishedByAnEarlierPass()
     {
         // Simulates the real inter-pass handoff: the same RenderPassContext instance
-        // threaded through an ordered pipeline, one pass writing what the next reads.
+        // threaded through an ordered sequence of passes, one pass writing what the next
+        // reads (the shape View.Execute itself uses for its four fixed internal stages).
         var observedByB = new List<int>();
         var passA = new RecordingPass("a", ctx => ctx.SetOutput("value", 7));
         var passB = new RecordingPass("b", ctx => observedByB.Add(ctx.GetInput<int>("value")));
-        using var pipeline = new RenderPipeline(new[] { passA, passB });
+        var context = new RenderPassContext(null!, 800, 600, 0.0);
 
-        pipeline.Execute(new RenderPassContext(null!, 800, 600, 0.0));
+        passA.Execute(context);
+        passB.Execute(context);
 
         Assert.Equal(new[] { 7 }, observedByB);
     }

@@ -10,8 +10,8 @@ namespace Hilke.Chromancer.Rendering.Tests;
 /// <c>IAssetImporter&lt;T&gt;</c>. <see cref="Program"/> is never touched by those tests,
 /// so it deliberately stays <see langword="null"/>! rather than requiring a real GL
 /// context — a real <see cref="LambertianMaterial"/> loads an actual
-/// <see cref="GLShaderProgram"/> and so, like <see cref="RenderHost"/>/
-/// <see cref="ClearScreenPass"/>/the GL resource wrappers, has no automated test of its own.
+/// <see cref="GLShaderProgram"/> and so, like <see cref="Renderer"/>/the GL resource
+/// wrappers, has no automated test of its own.
 /// </summary>
 internal sealed class FakeMaterial : IMaterial
 {

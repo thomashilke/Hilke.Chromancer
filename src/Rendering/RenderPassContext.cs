@@ -5,12 +5,12 @@ using Silk.NET.OpenGL;
 namespace Hilke.Chromancer.Rendering;
 
 /// <summary>
-/// Per-frame context threaded through every <see cref="IRenderPass"/> in a
-/// <see cref="RenderPipeline"/>, in order. Carries the GL API instance, the current
-/// framebuffer size, and a small named-output bag so a pass can publish data (e.g. a
-/// texture handle) that a later pass in the same frame consumes — without a full
-/// render-graph scheduler: passes are just an explicit ordered list, and dependencies are
-/// "an earlier pass wrote this key before I run."
+/// Per-frame context threaded through every <see cref="IRenderPass"/> in a fixed sequence
+/// (e.g. <see cref="View"/>'s four internal stages), in order. Carries the GL API instance,
+/// the current framebuffer size, and a small named-output bag so a pass can publish data
+/// (e.g. a texture handle) that a later pass in the same frame consumes — without a full
+/// render-graph scheduler: passes are just an explicit ordered sequence, and dependencies
+/// are "an earlier pass wrote this key before I run."
 /// </summary>
 public readonly struct RenderPassContext
 {

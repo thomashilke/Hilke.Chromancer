@@ -9,12 +9,12 @@ namespace Hilke.Chromancer.Rendering;
 /// one <see cref="Hilke.Chromancer.Rendering.Viewport"/>-sized sub-rectangle of the default framebuffer.
 /// Internally *is* the spectral pipeline (<see cref="SpectralShadingPass"/>, optionally
 /// <see cref="AutoExposurePass"/>, then <see cref="CameraOpticsPass"/>/<see cref="SensorPass"/>)
-/// that used to be assembled by hand in <c>Program.OnLoad</c> — <see cref="Execute"/> just
-/// runs each stage in order against the same <see cref="RenderPassContext"/>, matching the
-/// "flat list, no scheduler" style <see cref="RenderPipeline"/> itself uses one level up (a
-/// nested <see cref="RenderPipeline"/> of four fixed steps would be overengineering).
-/// Implements <see cref="IRenderPass"/> so it drops straight into
-/// <see cref="RenderPipeline.AddPass"/>.
+/// — <see cref="Execute"/> just runs each stage in order against the same
+/// <see cref="RenderPassContext"/>. This *is* the renderer's whole per-frame pass
+/// sequence — <see cref="Renderer"/> runs one <see cref="View"/> directly each frame, no
+/// general-purpose multi-pass pipeline sits above it. Implements <see cref="IRenderPass"/>
+/// only for the shared "one stage: name + execute + dispose" shape, not for insertion into
+/// any pass list.
 ///
 /// Owns the off-screen <see cref="RenderTarget"/> sized to <see cref="Viewport"/> — via
 /// <see cref="SpectralShadingPass"/>, which owns and disposes the target it is constructed
@@ -33,8 +33,7 @@ namespace Hilke.Chromancer.Rendering;
 ///
 /// Fixed-size for now: <see cref="RenderTarget"/> has no <c>Resize</c> hook yet (see its own
 /// doc comment), so <see cref="Viewport"/> must not change after construction; wiring a
-/// <see cref="RenderHost"/> framebuffer-resize hook through here is real follow-up work, not
-/// part of this refactor.
+/// framebuffer-resize hook through here is real follow-up work, not part of this refactor.
 /// </summary>
 public sealed class View : IRenderPass
 {

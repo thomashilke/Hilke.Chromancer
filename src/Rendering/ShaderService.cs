@@ -55,8 +55,8 @@ public sealed class ShaderService : IShaderService, IDisposable
 
     /// <summary>Stops watching the shaders directory and disposes every loaded shader's
     /// current <see cref="GLShaderProgram"/>. Must run while the GL context is still
-    /// alive — call from <see cref="RenderHost.Closing"/>, not after
-    /// <see cref="RenderHost.Run"/> returns: by then the native context is already torn
+    /// alive — call from <see cref="Renderer.Closing"/>, not after
+    /// <see cref="Renderer.Run"/> returns: by then the native context is already torn
     /// down and any GL delete call throws.</summary>
     public void Dispose()
     {

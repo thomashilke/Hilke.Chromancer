@@ -22,10 +22,10 @@ namespace Hilke.Chromancer.Rendering;
 /// implements.
 ///
 /// Owning a real <see cref="GLShaderProgram"/> makes this GL-bound, the same as
-/// <see cref="RenderHost"/>/<see cref="ClearScreenPass"/>/the GL resource wrappers — no
-/// automated test exists for it; verify by running the app (see <c>AGENTS.md</c>'s
-/// Testing &amp; QA section). <c>Hilke.Chromancer.Rendering.Tests.FakeMaterial</c> stands in for tests that
-/// only need *some* <see cref="IMaterial"/> on an entity.
+/// <see cref="Renderer"/>/the GL resource wrappers — no automated test exists for it;
+/// verify by running the app (see <c>AGENTS.md</c>'s Testing &amp; QA section).
+/// <c>Hilke.Chromancer.Rendering.Tests.FakeMaterial</c> stands in for tests that only need
+/// *some* <see cref="IMaterial"/> on an entity.
 /// </summary>
 public sealed class LambertianMaterial : IMaterialFamily<LambertianMaterial.Parameters>
 {
