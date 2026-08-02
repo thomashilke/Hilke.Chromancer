@@ -18,17 +18,20 @@ namespace Hilke.Chromancer.Rendering;
 /// family. Also owns window creation and OpenGL context setup itself.
 ///
 /// Deliberately does **not** own a <see cref="Rendering.Scene"/>, a <see cref="Rendering.Camera"/>,
-/// or a <see cref="View"/>: those three are a separate, independent concern —
-/// <see cref="Rendering.Scene"/> is *what* is displayed (entities/lights, and — looking
-/// ahead — the geometric bookkeeping that belongs with them: frustum culling, cascaded
-/// shadow-map projections, ...); <see cref="Rendering.Camera"/> is a plain, GL-free value
-/// object nobody in particular owns (construct one with <see cref="Camera.CreateDefault"/>);
-/// <see cref="View"/> is *how* a <see cref="Rendering.Scene"/> becomes pixels through a
-/// <see cref="Rendering.Camera"/> into a <see cref="Viewport"/>. A caller constructs all
-/// three explicitly (see <see cref="CreateScene"/> and <see cref="View"/>'s own
-/// constructor) and decides what to render, and through which view(s), from a
-/// <see cref="Frame"/> handler — this renderer only supplies the resources they're built
-/// from and the per-tick signal to run them.
+/// a <see cref="View"/>, or a <see cref="Rendering.Scene"/>'s <see cref="SceneEnvironment"/>:
+/// those are a separate, independent concern — <see cref="Rendering.Scene"/> is *what* is
+/// displayed (entities/lights/environment, and — looking ahead — the geometric bookkeeping
+/// that belongs with them: frustum culling, cascaded shadow-map projections, ...);
+/// <see cref="Rendering.Camera"/> is a plain, GL-free value object nobody in particular owns
+/// (construct one with <see cref="Camera.CreateDefault"/>); <see cref="View"/> is *how* a
+/// <see cref="Rendering.Scene"/> becomes pixels through a <see cref="Rendering.Camera"/>
+/// into a <see cref="Viewport"/>. <see cref="CreateEnvironment"/> only *builds* a
+/// <see cref="SceneEnvironment"/> (it needs this renderer's live GL context/shader service to
+/// do so) — the result is attached to and owned by <see cref="Rendering.Scene.Environment"/>
+/// immediately, not tracked here. A caller constructs scene/camera/view explicitly (see
+/// <see cref="CreateScene"/> and <see cref="View"/>'s own constructor) and decides what to
+/// render, and through which view(s), from a <see cref="Frame"/> handler — this renderer
+/// only supplies the resources they're built from and the per-tick signal to run them.
 ///
 /// Also does NOT own scene navigation (<see cref="TurntableCameraController"/>, arrow-key
 /// sun stepping, ...) — those are interactive, application-specific concerns the caller is
@@ -39,15 +42,16 @@ namespace Hilke.Chromancer.Rendering;
 /// everything that depends on it — <see cref="Gl"/>, <see cref="ShaderService"/>) only
 /// exists once the windowing library has realized the native window, signaled by
 /// <see cref="Loaded"/>. Build a <see cref="Rendering.Scene"/>/<see cref="Rendering.Camera"/>/
-/// <see cref="View"/>/<see cref="RendererEnvironment"/> from a <see cref="Loaded"/> handler.
-/// Every render tick this fires <see cref="Frame"/> (run your <see cref="View"/>(s) here),
-/// then <see cref="Overlay"/> — the last opportunity to draw on top of the resolved frame
-/// before Silk.NET presents it, e.g. an ImGui debug window (see <c>App.Program</c> for a
-/// worked example). Call <see cref="Run"/> to block on the window's event/frame loop.
+/// <see cref="View"/> and, if needed, a <see cref="Rendering.Scene.Environment"/> (via
+/// <see cref="CreateEnvironment"/>) from a <see cref="Loaded"/> handler. Every render tick
+/// this fires <see cref="Frame"/> (run your <see cref="View"/>(s) here), then
+/// <see cref="Overlay"/> — the last opportunity to draw on top of the resolved frame before
+/// Silk.NET presents it, e.g. an ImGui debug window (see <c>App.Program</c> for a worked
+/// example). Call <see cref="Run"/> to block on the window's event/frame loop.
 /// <see cref="Closing"/> fires once, while the GL context is still alive but about to be
 /// torn down — the point for a caller to release every GL-owned resource it built itself
-/// (every <see cref="View"/>, every <see cref="RendererEnvironment"/>, ...); this renderer's
-/// own resources (shader service, the shared procedural sphere mesh) are released
+/// (every <see cref="View"/>, every <see cref="Rendering.Scene.Environment"/>, ...); this
+/// renderer's own resources (shader service, the shared procedural sphere mesh) are released
 /// automatically immediately before that.
 /// </summary>
 public sealed class Renderer : IDisposable
@@ -90,13 +94,14 @@ public sealed class Renderer : IDisposable
     /// <summary>Fires once, after the GL context is created and this renderer has finished
     /// its own internal setup (<see cref="Gl"/>/<see cref="ShaderService"/> both non-null) —
     /// the right place for a caller to build its <see cref="Rendering.Scene"/>/
-    /// <see cref="Rendering.Camera"/>/<see cref="View"/>/<see cref="RendererEnvironment"/>
-    /// and wire input, before the first frame renders.</summary>
+    /// <see cref="Rendering.Camera"/>/<see cref="View"/>, and to attach a
+    /// <see cref="Rendering.Scene.Environment"/> via <see cref="CreateEnvironment"/> if the
+    /// scene needs one, and wire input, before the first frame renders.</summary>
     public event Action? Loaded;
 
     /// <summary>Fires once, while the window is about to close but its native GL context is
     /// still alive — the correct point for a caller to release every GL-owned resource it
-    /// built itself (<see cref="View"/>, <see cref="RendererEnvironment"/>, ...). This
+    /// built itself (<see cref="View"/>, each scene's <see cref="Rendering.Scene.Environment"/>, ...). This
     /// renderer's own resources (shader service, the shared procedural sphere mesh) are
     /// already released by the time this fires.</summary>
     public event Action? Closing;
@@ -322,19 +327,27 @@ public sealed class Renderer : IDisposable
     public SpectralDistribution ConstantReflectance(double value) =>
         SpectralDistribution.Constant(Range, value);
 
-    /// <summary>Builds a <see cref="RendererEnvironment"/> bound to <paramref name="scene"/>
-    /// — the declarative surface for lighting <paramref name="scene"/> from the outside
-    /// (clear sky or image-based lighting; see <see cref="RendererEnvironment"/>'s own doc
-    /// comment). A renderer may build more than one, each bound to a different
-    /// <see cref="Rendering.Scene"/>; the caller owns the result and must
-    /// <see cref="IDisposable.Dispose"/> it (typically from a <see cref="Closing"/>
-    /// handler).</summary>
-    public RendererEnvironment CreateEnvironment(Scene scene)
+    /// <summary>Builds a <see cref="SceneEnvironment"/> for <paramref name="scene"/> — the
+    /// declarative surface for lighting <paramref name="scene"/> from the outside (clear sky
+    /// or image-based lighting; see <see cref="SceneEnvironment"/>'s own doc comment) — and
+    /// attaches it to <see cref="Rendering.Scene.Environment"/> before returning it: from
+    /// this call on, <paramref name="scene"/> is its owner, not this renderer, so a caller
+    /// disposes it via <c>scene.Environment.Dispose()</c> (typically from a
+    /// <see cref="Closing"/> handler) rather than tracking a separate reference. A scene may
+    /// only ever own one <see cref="SceneEnvironment"/> at a time; calling this again for a
+    /// scene that already has one throws.</summary>
+    public SceneEnvironment CreateEnvironment(Scene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
         EnsureLoaded();
 
-        return new RendererEnvironment(
+        if (scene.Environment is not null)
+            throw new InvalidOperationException(
+                "This scene already owns a SceneEnvironment -- dispose scene.Environment "
+                    + "before creating another."
+            );
+
+        var environment = new SceneEnvironment(
             Gl!,
             _shaderService!,
             _assets!,
@@ -344,6 +357,8 @@ public sealed class Renderer : IDisposable
             ColorMatchingFunctions,
             GetOrCreateUnitSphereMesh
         );
+        scene.Environment = environment;
+        return environment;
     }
 
     /// <summary>Blocks, running the window's event/frame loop until it is closed.</summary>

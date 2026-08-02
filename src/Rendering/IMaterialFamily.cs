@@ -27,8 +27,8 @@ namespace Hilke.Chromancer.Rendering;
 /// any family whose BRDF depends on view direction), and the image-based-lighting globals
 /// <c>uEnvironmentIrradiance</c>/<c>uEnvironmentRadiance</c>/<c>uHasEnvironment</c>/
 /// <c>uEnvironmentIntensity</c>/<c>uEnvironmentMaxLod</c>/<c>uEnvironmentIlluminant</c>
-/// (<see cref="Scene.Environment"/>,
-/// always uploaded — <c>uHasEnvironment</c> is 0 when <see cref="Scene.Environment"/> is
+/// (<see cref="Scene.AmbientLight"/>,
+/// always uploaded — <c>uHasEnvironment</c> is 0 when <see cref="Scene.AmbientLight"/> is
 /// null, so a shader that doesn't declare the rest is unaffected; <c>GetUniformLocation</c>
 /// returning -1 for an undeclared name makes uploading them unconditionally safe). See
 /// <c>assets/shaders/lambertian.glsl</c> and <c>assets/shaders/metallic_roughness.glsl</c>

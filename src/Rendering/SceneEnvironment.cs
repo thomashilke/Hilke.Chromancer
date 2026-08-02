@@ -19,14 +19,18 @@ namespace Hilke.Chromancer.Rendering;
 /// active — <see cref="AtmosphereGpuBaker"/>, <see cref="AtmosphereSkyTexture"/> and its
 /// background sky-dome <see cref="SceneEntity"/>, the sun's <see cref="DirectionalLight"/>,
 /// the ambient <see cref="EnvironmentLight"/>, and the <see cref="AtmosphereSunController"/>
-/// that keeps them all in sync as the sun moves — so a <see cref="Renderer"/> caller only
-/// ever describes *what* environment it wants, never *how* it is baked or bound.
+/// that keeps them all in sync as the sun moves — so a caller only ever describes *what*
+/// environment it wants, never *how* it is baked or bound.
 ///
-/// Constructed only by <see cref="Renderer"/> (internal constructor) — a caller obtains one
-/// via <see cref="Renderer.CreateEnvironment"/>, never builds one directly, and owns
-/// disposing it (see <see cref="Renderer.Closing"/>).
+/// Built only by <see cref="Renderer"/> (internal constructor, needs a live GL
+/// context/shader service only the renderer holds) via <see cref="Renderer.CreateEnvironment"/>,
+/// but owned by the <see cref="Rendering.Scene"/> it is bound to, not by the renderer that
+/// built it — <see cref="Renderer.CreateEnvironment"/> attaches the result to
+/// <see cref="Rendering.Scene.Environment"/> before returning it, so a caller reaches this
+/// through its scene (<c>scene.Environment</c>) rather than tracking a separate reference,
+/// and disposes it the same way (see <see cref="Renderer.Closing"/>).
 /// </summary>
-public sealed class RendererEnvironment : IDisposable
+public sealed class SceneEnvironment : IDisposable
 {
     /// <summary>Matches the old hand-wired demo's constant: roughly Biel, Switzerland's
     /// altitude — a reasonable default observer height above sea level absent a caller
@@ -70,7 +74,7 @@ public sealed class RendererEnvironment : IDisposable
     /// the sun stays through <see cref="SetClearSky"/>, latitude and time of day only.</summary>
     public Vector3? SunDirectionWorld => _sunController?.SunDirectionWorld;
 
-    internal RendererEnvironment(
+    internal SceneEnvironment(
         GL gl,
         IShaderService shaders,
         AssetManager assets,
@@ -130,7 +134,7 @@ public sealed class RendererEnvironment : IDisposable
         TeardownEnvironment();
 
         _environmentLight = new EnvironmentLight(_gl, _assets, absoluteFilePath, _range, intensity);
-        _scene.Environment = _environmentLight;
+        _scene.AmbientLight = _environmentLight;
     }
 
     private void InitializeClearSky(Vector3 sunDirectionWorld, double observerHeightMeters)
@@ -180,7 +184,7 @@ public sealed class RendererEnvironment : IDisposable
             _environmentImporter.BuildFromImage(ambientImage),
             DefaultAmbientIntensity
         );
-        _scene.Environment = _environmentLight;
+        _scene.AmbientLight = _environmentLight;
 
         _sunController = new AtmosphereSunController(
             _gl,
@@ -223,7 +227,7 @@ public sealed class RendererEnvironment : IDisposable
         _environmentLight?.Dispose();
         _environmentLight = null;
 
-        _scene.Environment = null;
+        _scene.AmbientLight = null;
     }
 
     /// <summary>Call once per frame (see <see cref="Renderer.Render"/>): rebakes the

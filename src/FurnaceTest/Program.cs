@@ -97,7 +97,7 @@ public class Program
     /// alive -- releases the one GL-owned resource this app builds itself outside
     /// <see cref="Renderer"/>'s own facade methods (its own hand-built
     /// <see cref="EnvironmentLight"/>, since this app's environment-toggle behavior has no
-    /// equivalent in <see cref="RendererEnvironment"/>'s declarative clear-sky/IBL surface).
+    /// equivalent in <see cref="SceneEnvironment"/>'s declarative clear-sky/IBL surface).
     /// <see cref="Renderer"/> already disposes its own resources (shader service, shared
     /// sphere mesh, ...) at this same point.</summary>
     private static void OnClosing()
@@ -290,7 +290,7 @@ public class Program
             // so this constant is rescaled by that same factor from its old 0.1).
             intensity: 10.5
         );
-        scene.Environment = _environmentLight;
+        scene.AmbientLight = _environmentLight;
 
         _input = new XInput2InputContext(renderer.Window);
 

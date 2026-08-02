@@ -26,10 +26,10 @@ namespace Hilke.Chromancer.Rendering;
 /// <see cref="GLShaderProgram"/> via <see cref="IShaderService"/>) and switches
 /// <see cref="GLShaderProgram.Use"/> per entity, re-uploading the shared globals every
 /// family's shader must accept — see <see cref="IMaterialFamily{TParameters}"/>'s "shading
-/// pipeline contract" doc comment, including the optional <see cref="Scene.Environment"/>
+/// pipeline contract" doc comment, including the optional <see cref="Scene.AmbientLight"/>
 /// image-based-lighting uniforms (<c>uEnvironmentIrradiance</c>/<c>uEnvironmentRadiance</c>/
 /// <c>uHasEnvironment</c>/<c>uEnvironmentIntensity</c>/<c>uEnvironmentMaxLod</c>), always
-/// uploaded — <c>uHasEnvironment</c> gates them off when <see cref="Scene.Environment"/> is
+/// uploaded — <c>uHasEnvironment</c> gates them off when <see cref="Scene.AmbientLight"/> is
 /// null. Re-uploading those
 /// globals per entity (rather than once per distinct program) is prototype-grade — fine at
 /// today's one-entity scale; revisit (e.g. group draws by material) if entity count grows
@@ -118,7 +118,7 @@ public sealed class SpectralShadingPass : IRenderPass
                 program.SetUniform($"uIlluminant[{i}]", light.Illuminant);
             }
 
-            if (scene.Environment is { } environment)
+            if (scene.AmbientLight is { } environment)
             {
                 environment.IrradianceTexture.Bind(TextureUnit.Texture0);
                 program.SetUniform("uEnvironmentIrradiance", 0);

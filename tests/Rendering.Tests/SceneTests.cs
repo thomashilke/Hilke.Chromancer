@@ -27,6 +27,27 @@ public class SceneTests
     }
 
     [Fact]
+    public void Constructor_StartsWithNoAmbientLightOrEnvironment()
+    {
+        var scene = new Scene(Range);
+
+        Assert.Null(scene.AmbientLight);
+        Assert.Null(scene.Environment);
+    }
+
+    [Fact]
+    public void Environment_SetterIsNotPublic()
+    {
+        // A Scene owns at most one SceneEnvironment, built only by Renderer.CreateEnvironment
+        // (which needs a live GL context/shader service Scene itself never holds) -- callers
+        // must go through that factory rather than assigning scene.Environment directly.
+        var setter = typeof(Scene).GetProperty(nameof(Scene.Environment))!.SetMethod;
+
+        Assert.NotNull(setter);
+        Assert.False(setter!.IsPublic);
+    }
+
+    [Fact]
     public void Entities_AddedEntity_IsReadBackInOrder()
     {
         var scene = new Scene(Range);
