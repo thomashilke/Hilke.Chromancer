@@ -59,7 +59,7 @@ Program.cs (Main)
        → AtmosphereSkyTexture (baked sky dome, AtmosphereMaterial) + EnvironmentLight (ambient IBL,
          EnvironmentMapAssetImporter) + AtmosphereSunController (ties live sun direction to sky/direct-light/throttled-IBL rebakes)
        → View (an IRenderPass) added to the top-level RenderPipeline
-       → XInput2InputContext wired: mice → TurntableCameraController, keyboard arrows → live sun azimuth/elevation
+       → the window's standard Silk.NET input context wired: mice → TurntableCameraController (gated by ImGui's `WantCaptureMouse`), keyboard arrows → live sun azimuth/elevation (gated by `WantCaptureKeyboard`) -- shared with the ImGui overlay controller
   → renderHost.Window.Update every frame: AssetManager.ProcessPendingReloads → input.PollEvents → sun controller Update
   → View.Execute each frame runs the inner spectral sub-pipeline via RenderPassContext's output/input bag:
        SpectralShadingPass ("SpectralXyz"/"SpectralDepth")
@@ -103,14 +103,15 @@ Assets   |
    \     |
     Rendering
    /   |    \
-App  FurnaceTest  BrdfBench      (App/FurnaceTest also -> XInput2Input)
+App  FurnaceTest  BrdfBench      (FurnaceTest also -> XInput2Input)
 ```
 
 - `Spectral` — no internal deps; BCL only (plus `System.Numerics` for Fresnel).
 - `Materials` — → `Spectral` only.
 - `Assets` — → `Spectral`; external: `Silk.NET.Assimp`, `Silk.NET.OpenGL`, `StbImageSharp`.
 - `Rendering` — → `Spectral`, `Assets`, `Materials`; external: `Silk.NET.Input`, `Silk.NET.OpenGL`, `Silk.NET.Windowing[.Sdl]`, `TinyEXR.NET`.
-- `App` / `FurnaceTest` — → `XInput2Input`, `Rendering`, `Assets` (same shape, two windowed `Exe`s); external: `Silk.NET.Input[.Sdl]`, `Silk.NET.SDL`, `Silk.NET.Windowing`.
+- `App` — → `Rendering`, `Assets` (windowed `Exe`, standard Silk.NET SDL input context shared with its ImGui overlay); external: `Silk.NET.Input[.Sdl]`, `Silk.NET.SDL`, `Silk.NET.Windowing`.
+- `FurnaceTest` — → `XInput2Input`, `Rendering`, `Assets` (windowed `Exe`, same shape `App` used to have); external: `Silk.NET.Input[.Sdl]`, `Silk.NET.SDL`, `Silk.NET.Windowing`.
 - `BrdfBench` — → `Spectral`, `Materials`, `Rendering` (console `Exe`, no windowing/input deps at all).
 - `XInput2Input` — no internal deps; external: `Silk.NET.Input`, `Silk.NET.Windowing[.Sdl]`.
 
@@ -342,10 +343,13 @@ spectral reflectance and RGB base color without illuminant contamination.
   Bun/Node/Make/shell scripts, except `docs/tools/generate_brdf_bench_plots.py`
   (Python 3, `matplotlib>=3.6` per `docs/tools/requirements.txt`), invoked
   only from `docs/Docs.proj`.
-- **Linux/X11-only**: `App`/`FurnaceTest`/`XInput2Input` rely on
-  `libX11`/`libXi` via P/Invoke and the XInput2 X extension — will not
-  run on Windows/macOS, and require a live X11 display (not
-  Wayland-native).
+- **Linux/X11-only**: `FurnaceTest`/`XInput2Input` rely on `libX11`/
+  `libXi` via P/Invoke and the XInput2 X extension — will not run on
+  Windows/macOS, and require a live X11 display (not Wayland-native).
+  `App` dropped this dependency (camera/sun navigation now runs off the
+  window's standard Silk.NET SDL input context, see *Architecture &
+  Data Flow*) and is Linux-only only insofar as the rest of the repo's
+  toolchain is.
 - **`Assets`/mesh import requires native `libassimp`** installed on the
   system (e.g. `libassimp5` on Debian/Ubuntu) — a system dependency, not
   a NuGet one, same pattern as `libX11`/`libXi`.

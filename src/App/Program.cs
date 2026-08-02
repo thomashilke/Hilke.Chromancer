@@ -4,7 +4,6 @@ using System.IO;
 using System.Numerics;
 using Hilke.Chromancer.Materials;
 using Hilke.Chromancer.Rendering;
-using Hilke.Chromancer.XInput2Input;
 using ImGuiNET;
 using Silk.NET.Input;
 using Silk.NET.Maths;
@@ -20,9 +19,9 @@ public class Program
     private static Scene? _scene;
     private static ClearSkyEnvironment? _environment;
     private static ImGuiController? _imGuiController;
-    private static XInput2InputContext? _input;
+    private static IInputContext? _input;
     private static TurntableCameraController? _cameraController;
-    private static readonly HashSet<int> _keysDown = new();
+    private static readonly HashSet<Key> _keysDown = new();
     private static double _latitudeDegrees = InitialLatitudeDegrees;
     private static double _timeOfDayHours = InitialTimeOfDayHours;
 
@@ -31,21 +30,10 @@ public class Program
     // ClearSkyEnvironment.SetSunPosition(latitude, timeOfDay) call the initial OnLoad setup
     // uses -- this app never computes a sun elevation/azimuth or direction vector itself;
     // see ClearSkyEnvironment's own doc comment for why that math stays entirely inside the
-    // renderer (SolarPosition, the type that actually does it, isn't even visible
-    // outside the Rendering assembly). Keyed by raw X11 keycode (the KeyDown/KeyUp event's
-    // int scancode argument), not Silk.NET's Key enum: XInput2InputContext.HandleKeyboardEvent
-    // does `(Key)devEvent->detail` -- a bare cast of the X11 hardware keycode, not a
-    // keysym-mapped value -- so e.g. the Down arrow (X11/evdev keycode 116) never actually
-    // equals Key.Down (a different, GLFW-derived numeric value); relying on the Key enum
-    // here would silently never fire. Fixing that mapping is a separate, pre-existing
-    // XInput2Input concern (would need an XKeycodeToKeysym P/Invoke plus a full keysym
-    // table) -- out of scope for sun control, which only needs these four keys. Values
-    // below are the standard X11 "evdev" XKB keycode set (X11 keycode = Linux evdev
-    // keycode + 8), confirmed against this app's own event log.
-    private const int ArrowLeftKeycode = 113;
-    private const int ArrowRightKeycode = 114;
-    private const int ArrowUpKeycode = 111;
-    private const int ArrowDownKeycode = 116;
+    // renderer (SolarPosition, the type that actually does it, isn't even visible outside
+    // the Rendering assembly). Keyed by the standard Silk.NET Key enum -- the window's
+    // standard input context (see _input's own doc comment below) keysym-maps hardware
+    // scancodes correctly, so Key.Left/Right/Up/Down just work.
 
     private const double LatitudeDegreesPerSecond = 15.0;
     private const double InitialLatitudeDegrees = 47.0;
@@ -192,18 +180,15 @@ public class Program
         var view = new View(renderer);
         _view = view;
 
-        _input = new XInput2InputContext(renderer.Window);
+        // The standard Silk.NET input context associated with this app's window --
+        // shared by both camera/sun navigation (wired at the bottom of this method) and
+        // ImGui below: Silk.NET's ImGuiController polls IMouse/IKeyboard state from
+        // whatever IInputContext it's given each Update() call, so one context is enough
+        // for both -- there is no reason to keep two independent ones competing for the
+        // same physical devices.
+        _input = renderer.Window.CreateInput();
 
-        // ImGui gets a standard Silk.NET SDL input context of its own, not the app's
-        // XInput2InputContext used for camera/sun navigation below: Silk.NET's
-        // ImGuiController calls IMouse.CaptureState(), which needs a working IMouse.Index --
-        // XInput2Mouse (a from-scratch XInput2 backend, out of scope here) doesn't implement
-        // it. The two input contexts coexist fine; each only drives what it was built for.
-        var imGuiController = new ImGuiController(
-            renderer.Gl!,
-            renderer.Window,
-            renderer.Window.CreateInput()
-        );
+        var imGuiController = new ImGuiController(renderer.Gl!, renderer.Window, _input);
         _imGuiController = imGuiController;
 
         // The view rendering the scene, and a tiny ImGui overlay drawn on top of it before
@@ -244,13 +229,14 @@ public class Program
 
             camera.Lens = camera.Lens.WithExposure(autoExposure.Exposure);
 
-            _input.PollEvents();
-
             var latitudeDelta = 0.0;
-            if (_keysDown.Contains(ArrowLeftKeycode))
-                latitudeDelta -= LatitudeDegreesPerSecond * deltaTimeSeconds;
-            if (_keysDown.Contains(ArrowRightKeycode))
-                latitudeDelta += LatitudeDegreesPerSecond * deltaTimeSeconds;
+            if (!ImGui.GetIO().WantCaptureKeyboard)
+            {
+                if (_keysDown.Contains(Key.Left))
+                    latitudeDelta -= LatitudeDegreesPerSecond * deltaTimeSeconds;
+                if (_keysDown.Contains(Key.Right))
+                    latitudeDelta += LatitudeDegreesPerSecond * deltaTimeSeconds;
+            }
 
             if (latitudeDelta != 0.0)
             {
@@ -261,9 +247,23 @@ public class Program
 
         foreach (var dev in _input.Mice)
         {
-            dev.Scroll += _cameraController!.OnScroll;
-            dev.MouseDown += _cameraController.OnMouseDown;
-            dev.MouseUp += _cameraController.OnMouseUp;
+            // MouseDown/Scroll only forward while ImGui doesn't want the mouse, so
+            // clicking/scrolling over the overlay never also drives the camera. MouseUp/
+            // MouseMove always forward regardless -- both are no-ops on a device with no
+            // drag armed (see TurntableCameraController's own doc comments), and always
+            // forwarding them lets an in-progress drag end/continue cleanly even if the
+            // cursor strays over the overlay before release.
+            dev.Scroll += (mouse, wheel) =>
+            {
+                if (!ImGui.GetIO().WantCaptureMouse)
+                    _cameraController!.OnScroll(mouse, wheel);
+            };
+            dev.MouseDown += (mouse, button) =>
+            {
+                if (!ImGui.GetIO().WantCaptureMouse)
+                    _cameraController!.OnMouseDown(mouse, button);
+            };
+            dev.MouseUp += _cameraController!.OnMouseUp;
             dev.MouseMove += _cameraController.OnMouseMove;
         }
 
@@ -306,16 +306,19 @@ public class Program
 
     private static void OnKeyDown(IKeyboard keyboard, Key key, int scancode)
     {
-        _keysDown.Add(scancode);
+        if (ImGui.GetIO().WantCaptureKeyboard)
+            return;
 
-        if (scancode == ArrowUpKeycode)
+        _keysDown.Add(key);
+
+        if (key == Key.Up)
             StepTimeOfDay(TimeOfDayStepHours);
-        else if (scancode == ArrowDownKeycode)
+        else if (key == Key.Down)
             StepTimeOfDay(-TimeOfDayStepHours);
     }
 
     private static void OnKeyUp(IKeyboard keyboard, Key key, int scancode)
     {
-        _keysDown.Remove(scancode);
+        _keysDown.Remove(key);
     }
 }
